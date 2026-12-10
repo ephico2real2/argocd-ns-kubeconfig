@@ -16,24 +16,25 @@ of Argo CD is installed in `deploy-hub-cluster`: no CRDs, no agent, no Argo CD n
 ## How the two clusters are set up
 
 <!-- markdownlint-disable MD033 -->
-<img src="diagrams/two-cluster-reference/setup.light.png" alt="The runner creates both kind clusters, installs Argo CD in argocd-hub-cluster, runs runbook steps 1 to 3 against deploy-hub-cluster to create the ServiceAccount, its token Secret and the RoleBindings, reads the token and CA in steps 4 to 7, and applies the cluster Secret, AppProject and Applications to argocd-hub-cluster.">
+<img src="diagrams/two-cluster-reference/setup.light.png" alt="The runner creates both kind clusters, installs Argo CD in argocd-hub-cluster, runs steps 1 to 3 against deploy-hub-cluster, by the runbook and then by make-argocd-kubeconfig.sh, to create the ServiceAccount, its token Secret and the RoleBindings, reads the token and CA in steps 4 to 7 to write cluster Secrets with and without caData, and applies the script's cluster Secret, the AppProject and the Applications to argocd-hub-cluster.">
 <!-- markdownlint-enable MD033 -->
 
-*The runner builds both clusters and does every setup step; only steps 1–3 change `deploy-hub-cluster`, and only
-step ⑤ hands anything to Argo CD. All of it is built and runs in CI today.*
+*The runner builds both clusters and does every setup step. `make-argocd-kubeconfig.sh` runs against
+`deploy-hub-cluster`, and its output, the cluster Secret, is applied to `argocd-hub-cluster` in step ⑤; only steps
+1–3 change `deploy-hub-cluster`. All of it is built and runs in CI today.*
 
 ```text
 RUNNER (CI or your Mac)            ARGOCD-HUB-CLUSTER                 DEPLOY-HUB-CLUSTER
 ① kind create cluster, twice  -->  control-plane node                 control-plane node, API :6443
 ② install Argo CD             -->  namespace argocd                   (nothing of Argo CD)
    + read-only Git token           respectRBAC: normal
-③ runbook steps 1-3           ------------------------------------>  kube-system: SA team1-argocd-manager
+③ steps 1-3: runbook, script  ------------------------------------>  kube-system: SA team1-argocd-manager
    (as kind admin)                                                    + token Secret (no expiry)
                                                                       app-team-a, app-team-b:
                                                                       RoleBinding -> ClusterRole admin
-④ runbook steps 4-7           <------------------------------------  token and CA (read only)
-   CA, kubeconfig, verify, cluster Secret
-⑤ apply to argocd-hub-cluster -->  cluster Secret + AppProject
+④ steps 4-7: runbook, script  <------------------------------------  token and CA (read only)
+   cluster Secret with caData, and without
+⑤ apply the script's Secret   -->  cluster Secret + AppProject
                                    + Applications                     other-ns: nothing granted
 ```
 
@@ -41,12 +42,15 @@ RUNNER (CI or your Mac)            ARGOCD-HUB-CLUSTER                 DEPLOY-HUB
 |---|---|---|
 | ① | `test/kind/run.sh up` | creates both clusters; creates `app-team-a`, `app-team-b` and `other-ns` in `deploy-hub-cluster` |
 | ② | `test/kind/run.sh argocd` | installs Argo CD in `argocd-hub-cluster`; sets `resource.respectRBAC: normal`; adds a repository Secret with a read-only token for this private repo |
-| ③ | `manual-runbook.md` steps 1–3 | in `deploy-hub-cluster`: ServiceAccount `team1-argocd-manager` and its token Secret in `kube-system`, a RoleBinding to `admin` in each target namespace |
-| ④ | `manual-runbook.md` steps 4–7 | nothing in either cluster: reads the token and CA, writes the kubeconfig and the cluster Secret locally |
-| ⑤ | `test/kind/run.sh deploy` | in `argocd-hub-cluster`: the cluster Secret, AppProject `team1-deploy-hub-cluster`, and the Applications `hello-world` and `forbidden-probe` |
+| ③ | `manual-runbook.md` steps 1–3, then `make-argocd-kubeconfig.sh` (steps 1–3 again: no change) | in `deploy-hub-cluster`: ServiceAccount `team1-argocd-manager` and its token Secret in `kube-system`, a RoleBinding to `admin` in each target namespace |
+| ④ | steps 4–7, by the runbook and by the script, in each CA mode | nothing in either cluster: reads the token and CA, writes a kubeconfig and a cluster Secret per mode, with `caData` (`--ca-file`, CA from the URL) and without it (`--insecure`) |
+| ⑤ | `test/kind/run.sh deploy` | in `argocd-hub-cluster`: the script's cluster Secret (with `caData`), AppProject `team1-deploy-hub-cluster`, and the Applications `hello-world` and `forbidden-probe` |
 
-Steps ③ and ④ are not a copy of the runbook: `test/kind/extract-steps.py` takes the bash blocks out of
-`manual-runbook.md` and the test runs them as written, so a change to the runbook is tested too.
+Steps ③ and ④ run both ways the repo offers. `test/kind/extract-steps.py` takes the bash blocks out of
+`manual-runbook.md` and the test runs them as written, so a change to the runbook is tested too. Then
+`make-argocd-kubeconfig.sh` runs against `deploy-hub-cluster` for the same `team1`, once per CA mode, and its
+cluster Secret is what ⑤ applies to `argocd-hub-cluster`: the script runs against one cluster, and its output goes
+to the other.
 
 ## How Argo CD deploys into the second cluster
 
@@ -112,8 +116,9 @@ checks with Argo CD v3.6.6:
 - runbook steps 1–7 with a CA file, with the CA taken from the API URL, and with `INSECURE=true`;
 - hello-world Synced and Healthy in `app-team-a`, answering "Hello, world from Argo CD" on its Service;
 - `forbidden-probe` never synced and created nothing in `other-ns`;
-- a cluster Secret with a wrong `caData` cannot reach the cluster; the CA-file, CA-from-URL and insecure Secrets
-  each let Argo CD restore a deleted Service.
+- a cluster Secret with a wrong `caData` cannot reach the cluster; every other Secret lets Argo CD restore a
+  deleted Service: the script's with `caData` and without it (`--insecure`), the script's with the CA from the API
+  URL, and the runbook's three.
 
 ## From kind to OpenShift
 

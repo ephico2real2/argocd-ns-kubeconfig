@@ -9,9 +9,13 @@
 #   all      every stage in order, then delete the clusters (KEEP=1 keeps them)
 #   up       create both clusters from clusters/kind/*.yaml and the target namespaces
 #   argocd   install Argo CD in argocd-hub-cluster (respectRBAC=normal, repo credential)
-#   onboard  runbook steps 1-7, extracted from manual-runbook.md, against deploy-hub-cluster
-#   deploy   register deploy-hub-cluster with Argo CD, deploy hello-world, check scoping
-#   tls      wrong CA is rejected; CA file, CA from URL and insecure Secrets all work
+#   onboard  against deploy-hub-cluster: manual-runbook.md steps 1-7 as written, then
+#            make-argocd-kubeconfig.sh in each CA mode (--ca-file, --insecure, default)
+#   deploy   apply the script's cluster Secret (with caData) to argocd-hub-cluster,
+#            deploy hello-world, check namespace scoping
+#   tls      wrong caData is rejected; every cluster Secret works: the script's with
+#            caData, without caData (--insecure) and with the CA from the URL, and the
+#            runbook's three
 #   diag     print Argo CD state and save the controller log
 #   down     delete both clusters
 #
@@ -158,10 +162,11 @@ stage_onboard() {
 }
 
 stage_deploy() {
-  log "deploy: register $TARGET with Argo CD and deploy $APP"
+  log "deploy: apply make-argocd-kubeconfig.sh's cluster Secret (caData) to $HUB, deploy $APP"
   local api_url; api_url="$(target_api_url)"
   echo "app source: $APP_REPO @ ${APP_REVISION:0:12} ($APP_PATH)"
-  hub apply -f "$OUT/work/secret-cafile.yaml" >/dev/null
+  hub apply -f "$OUT/work/secret-script-cafile.yaml" >/dev/null
+  pass "script's cluster Secret (with caData) applied to $HUB"
   cat <<EOF | hub apply -f - >/dev/null
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -255,15 +260,24 @@ heal_check() {   # label, expect(heal|noheal)
 }
 
 stage_tls() {
-  log "tls: wrong CA rejected, then each Secret variant"
+  log "tls: wrong caData rejected, then every cluster Secret in turn"
   local bogus v
   bogus="$(openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -days 1 -subj /CN=bogus-ca 2>/dev/null | base64 | tr -d '\n')"
-  sed -E "s|\"caData\": \"[^\"]+\"|\"caData\": \"${bogus}\"|" "$OUT/work/secret-cafile.yaml" > "$OUT/work/secret-wrongca.yaml"
+  sed -E "s|\"caData\": \"[^\"]+\"|\"caData\": \"${bogus}\"|" "$OUT/work/secret-script-cafile.yaml" > "$OUT/work/secret-wrongca.yaml"
   hub apply -f "$OUT/work/secret-wrongca.yaml" >/dev/null
   heal_check "wrong CA" noheal
-  for v in cafile insecure server; do
+  local v name
+  for v in script-insecure script-server cafile insecure server script-cafile; do
+    case "$v" in
+      script-insecure) name="script, without caData (--insecure)" ;;
+      script-server)   name="script, CA from the API URL" ;;
+      cafile)          name="manual runbook, CA file" ;;
+      insecure)        name="manual runbook, INSECURE=true" ;;
+      server)          name="manual runbook, CA from the API URL" ;;
+      script-cafile)   name="script, with caData (--ca-file), again" ;;
+    esac
     hub apply -f "$OUT/work/secret-${v}.yaml" >/dev/null
-    heal_check "Secret variant '${v}'" heal
+    heal_check "$name" heal
   done
 }
 

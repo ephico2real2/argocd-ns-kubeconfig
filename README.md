@@ -32,6 +32,34 @@ Run as a cluster admin, it goes through seven steps and prints each one:
 Steps 1-3 use `oc apply`, so running the script again is safe: it changes nothing that is already right, and the
 token stays the same.
 
+### One cluster in, the other cluster out
+
+The script runs against the cluster Argo CD deploys into: our OpenShift cluster. Its output, the cluster Secret, is
+applied to the cluster where Argo CD runs:
+
+```bash
+# 1. against the OpenShift cluster, as a cluster admin
+oc login https://api.<cluster>.<domain>:6443
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+  -s https://api.<cluster>.<domain>:6443 --ca-file ./ca.pem
+#    writes argocd-cluster-<cluster>-team1.yaml
+
+# 2. on the cluster where Argo CD runs (or hand the file to whoever runs it)
+oc --context <argocd-cluster-context> apply -f argocd-cluster-<cluster>-team1.yaml
+```
+
+The CA mode decides whether the Secret carries `caData`:
+
+| Run with | `tlsClientConfig` in the cluster Secret | Argo CD |
+|---|---|---|
+| `--ca-file ca.pem` | `"insecure": false` and `"caData"`: the PEM file | checks the API's certificate against our CA |
+| no CA option (CA from the API URL) | `"insecure": false` and `"caData"`: the chain the API sent | checks the certificate against that chain |
+| `--insecure` | `"insecure": true`, no `caData` | does not check the certificate |
+
+All three are tested on kind: `test/kind/run.sh` runs the script against `deploy-hub-cluster`, applies each Secret
+to `argocd-hub-cluster` in turn, and checks that Argo CD can still sync through it
+([docs/REFERENCE-ARCHITECTURE.md](docs/REFERENCE-ARCHITECTURE.md)).
+
 ### Before you run it
 
 - `oc login` to the cluster as a cluster admin. The script uses your current context, and its API URL unless you
@@ -182,9 +210,9 @@ Two kind clusters, from `clusters/kind/`:
 |---|---|
 | `up` | both clusters and the target namespaces |
 | `argocd` | Argo CD with `resource.respectRBAC: normal`, plus a repository credential when `GIT_TOKEN` is set |
-| `onboard` | runbook steps 1-7, extracted from `manual-runbook.md` and run as written, with a CA file, the CA from the API URL, and `INSECURE=true`; the one-shot script |
-| `deploy` | hello-world synced into `app-team-a`, Healthy, and answering on its Service; an app aimed at `other-ns` never syncs and creates nothing |
-| `tls` | a wrong `caData` is rejected; the CA-file, CA-from-URL and insecure cluster Secrets each let Argo CD heal a deleted Service |
+| `onboard` | against `deploy-hub-cluster`: `manual-runbook.md` steps 1-7 as written (CA file, CA from the API URL, `INSECURE=true`), then `make-argocd-kubeconfig.sh` as `team1` in each CA mode (`--ca-file`, `--insecure`, default) |
+| `deploy` | the script's cluster Secret, with `caData`, applied to `argocd-hub-cluster`; hello-world synced into `app-team-a`, Healthy, and answering on its Service; an app aimed at `other-ns` never syncs and creates nothing |
+| `tls` | a wrong `caData` is rejected; then each cluster Secret in turn lets Argo CD heal a deleted Service: the script's without `caData` and with the CA from the URL, the runbook's three, and the script's with `caData` again |
 
 Argo CD pulls hello-world from this repo at the current commit, so push app
 changes before testing them. The repo is private, so give it a read token.

@@ -5,8 +5,9 @@
 #
 # Inputs (env): API_URL, TEAM, CLUSTER_NAME, HOST_UID, HOST_GID
 # Mounted at /out: steps/ (extracted), work/ (oc shim, admin kubeconfig, kind CA,
-#                  one-shot script)
-# Writes: /out/harness-results.txt and /out/work/secret-{cafile,server,insecure}.yaml
+#                  make-argocd-kubeconfig.sh)
+# Writes: /out/harness-results.txt, /out/work/secret-{cafile,server,insecure}.yaml (manual runbook)
+#         and /out/work/secret-script-{cafile,insecure,server}.yaml (make-argocd-kubeconfig.sh)
 set -uo pipefail
 
 R=/out/harness-results.txt
@@ -77,12 +78,40 @@ if run "step 7: cluster Secret (INSECURE=true)" bash "$S/step7.sh"; then
 fi
 unset INSECURE
 
-# --- one-shot script, separate team so it doesn't touch team1 -----------------
-mkdir -p /out/oneshot && cd /out/oneshot || exit 1
-echo; echo "--- one-shot make-argocd-kubeconfig.sh (team2, CA file)"
-out1="$(bash /out/work/make-argocd-kubeconfig.sh -t team2 -n app-team-b \
-        -s "$API_URL" -c "$CLUSTER_NAME" --ca-file /out/work/kind-ca.crt 2>&1)"; rc=$?
-echo "$out1"
-if [ $rc -eq 0 ] && ! echo "$out1" | grep -q 'WARN ' && [ -s "argocd-cluster-${CLUSTER_NAME}-team2.yaml" ]; then
-  pass "one-shot script: steps 1-7 with no warnings"
-else fail "one-shot script (rc=$rc)"; fi
+# --- make-argocd-kubeconfig.sh: the same team1 account, one run per CA mode ------
+# The script re-applies steps 1-3 (no change: same ServiceAccount, same token) and
+# writes the cluster Secret that run.sh then applies to argocd-hub-cluster. Argo CD
+# keys a cluster by its API URL, so the script's Secrets and the manual ones are
+# applied one at a time, never side by side.
+script_mode() {   # name, script CA arguments...
+  local mode="$1"; shift
+  local dir="/out/script-${mode}" out rc secret
+  mkdir -p "$dir" && cd "$dir" || return 1
+  echo; echo "--- make-argocd-kubeconfig.sh -t ${TEAM} ($mode)"
+  out="$(bash /out/work/make-argocd-kubeconfig.sh -t "$TEAM" -n app-team-a,app-team-b \
+          -s "$API_URL" -c "$CLUSTER_NAME" "$@" 2>&1)"; rc=$?
+  echo "$out" | tee "$dir/run.log"
+  secret="argocd-cluster-${CLUSTER_NAME}-${TEAM}.yaml"
+  if [ $rc -eq 0 ] && ! echo "$out" | grep -q '^   WARN ' && [ -s "$secret" ]; then
+    pass "script ($mode): steps 1-7, every check in step 6 ok"
+    cp "$secret" "/out/work/secret-script-${mode}.yaml"
+  else
+    fail "script ($mode) (rc=$rc)"; return 1
+  fi
+}
+
+script_mode cafile --ca-file /out/work/kind-ca.crt && \
+  if grep -q '"insecure": false' /out/work/secret-script-cafile.yaml && grep -q '"caData"' /out/work/secret-script-cafile.yaml; then
+    pass "script Secret with --ca-file has insecure=false + caData"
+  else fail "script Secret with --ca-file has insecure=false + caData"; fi
+
+script_mode insecure --insecure && \
+  if grep -q '"insecure": true' /out/work/secret-script-insecure.yaml && ! grep -q '"caData"' /out/work/secret-script-insecure.yaml; then
+    pass "script Secret with --insecure has insecure=true and no caData"
+  else fail "script Secret with --insecure has insecure=true and no caData"; fi
+
+# kind's API sends only its server cert, so the default mode pins it and says so
+script_mode server && \
+  if grep -q 'WARNING: only the server cert was sent' /out/script-server/run.log && grep -q '"caData"' /out/work/secret-script-server.yaml; then
+    pass "script default mode took the CA from the API URL (pinning warning shown, as kind sends no chain)"
+  else fail "script default mode took the CA from the API URL"; fi

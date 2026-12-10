@@ -43,14 +43,14 @@ a { color: var(--remote); }
     <p class="lede">The kind test builds two clusters. <code>argocd-hub-cluster</code> runs Argo CD, standing in for the
       external Argo CD. <code>deploy-hub-cluster</code> stands in for OpenShift. Argo CD reaches it with one
       ServiceAccount token that has <code>admin</code> only in the namespaces it is bound to. Drawn from
-      <code>test/kind/run.sh</code> and <code>manual-runbook.md</code>, and measured in CI run 48482445576.</p>
+      <code>test/kind/run.sh</code>, <code>manual-runbook.md</code> and <code>make-argocd-kubeconfig.sh</code>, and measured in CI.</p>
   </header>
 
   <section>
     <h2>How the two clusters are set up</h2>
     <figure>
       <div class="fig-scroll">
-        <svg viewBox="0 0 980 524" role="img" aria-label="The runner creates both kind clusters, installs Argo CD in argocd-hub-cluster, runs runbook steps 1 to 3 against deploy-hub-cluster to create the ServiceAccount, its token Secret and the RoleBindings, reads the token and CA in steps 4 to 7, and applies the cluster Secret, AppProject and Applications to argocd-hub-cluster.">
+        <svg viewBox="0 0 980 524" role="img" aria-label="The runner creates both kind clusters, installs Argo CD in argocd-hub-cluster, runs steps 1 to 3 against deploy-hub-cluster, by the runbook and then by make-argocd-kubeconfig.sh, to create the ServiceAccount, its token Secret and the RoleBindings, reads the token and CA in steps 4 to 7 to write cluster Secrets with and without caData, and applies the script's cluster Secret, the AppProject and the Applications to argocd-hub-cluster.">
           <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
           <g font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600">
             <rect x="20" y="14" width="270" height="30" rx="6" fill="var(--none-wash)" stroke="var(--none)"/>
@@ -82,18 +82,18 @@ a { color: var(--remote); }
             <text x="44" y="201" fill="var(--muted)">plus a read-only Git token</text>
 
             <rect x="30" y="228" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <text x="44" y="250" font-weight="600">③ runbook steps 1–3</text>
+            <text x="44" y="250" font-weight="600">③ steps 1–3</text>
             <text x="44" y="267">as cluster admin (kind admin)</text>
-            <text x="44" y="283" fill="var(--muted)">as written in manual-runbook.md</text>
+            <text x="44" y="283" fill="var(--muted)">the runbook, then the script</text>
 
             <rect x="30" y="310" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <text x="44" y="332" font-weight="600">④ runbook steps 4–7</text>
+            <text x="44" y="332" font-weight="600">④ steps 4–7, both ways</text>
             <text x="44" y="349">CA, kubeconfig, verify, Secret</text>
-            <text x="44" y="365" fill="var(--muted)">reads only; writes local files</text>
+            <text x="44" y="365" fill="var(--muted)">Secret with caData, and without</text>
 
             <rect x="30" y="392" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
             <text x="44" y="414" font-weight="600">⑤ apply to argocd-hub-cluster</text>
-            <text x="44" y="431">the cluster Secret from step 7</text>
+            <text x="44" y="431">the script's cluster Secret</text>
             <text x="44" y="447" fill="var(--muted)">plus AppProject, Applications</text>
 
             <rect x="335" y="64" width="270" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
@@ -137,8 +137,9 @@ a { color: var(--remote); }
           </g>
         </svg>
       </div>
-      <figcaption>The runner builds both clusters and does every setup step; only steps 1–3 change deploy-hub-cluster,
-        and only step ⑤ hands anything to Argo CD. All of it is built and runs in CI today.</figcaption>
+      <figcaption>The runner builds both clusters and does every setup step. make-argocd-kubeconfig.sh runs against
+        deploy-hub-cluster, and its output, the cluster Secret, is applied to argocd-hub-cluster in step ⑤; only steps
+        1–3 change deploy-hub-cluster. All of it is built and runs in CI today.</figcaption>
     </figure>
   </section>
 
