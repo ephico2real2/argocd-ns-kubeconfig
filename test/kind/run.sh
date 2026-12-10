@@ -262,12 +262,17 @@ EOF
 }
 
 # For each credential variant: swap the cluster Secret, delete the Service on
-# the target, and check that Argo CD (selfHeal) recreates it through the new
-# connection. A wrong CA must NOT be able to heal it.
+# the target, ask Argo CD for a sync, and check that it recreates the Service
+# through the new connection. A wrong CA must NOT be able to. An explicit sync,
+# not selfHeal: Argo CD backs off repeated self-heals of one app, and the 7th
+# deleted Service in 8 minutes waited past 3 minutes (run 48531959559, the app
+# OutOfSync with no connection error).
 heal_check() {   # label, expect(heal|noheal)
   sleep 15   # let Argo CD drop the cluster cache built with the previous Secret
   tgt -n app-team-a delete svc "$APP" --ignore-not-found --wait=true >/dev/null
   hub -n argocd annotate application "$APP" argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+  hub -n argocd patch application "$APP" --type merge \
+    -p '{"operation":{"initiatedBy":{"username":"kind-test"},"sync":{"prune":true}}}' >/dev/null
   if [ "$2" = heal ]; then
     if wait_exists 180 -n app-team-a get svc "$APP"; then pass "$1: Argo CD healed the deleted Service"
     else fail "$1: Argo CD healed the deleted Service"; fi
