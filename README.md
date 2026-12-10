@@ -3,6 +3,9 @@
 The step-by-step procedure lives in the runbook doc. This script runs the same
 steps 1-7 in one go.
 
+How the two test clusters relate, where Argo CD runs and how it deploys into the second cluster:
+[docs/REFERENCE-ARCHITECTURE.md](docs/REFERENCE-ARCHITECTURE.md).
+
 | Object | Where | Purpose |
 |---|---|---|
 | ServiceAccount `<team>-argocd-manager` | kube-system | Identity Argo CD uses |
