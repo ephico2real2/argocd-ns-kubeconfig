@@ -75,7 +75,7 @@ export API_URL=https://api.<cluster>.<domain>:6443 # hostname on the API cert
 export CLUSTER_NAME=<cluster>
 export SA_NS=kube-system
 export SA_NAME=${TEAM}-argocd-manager
-export ARGOCD_NS=argocd                            # namespace Argo CD runs in
+export ARGOCD_NS=argocd                            # namespace Argo CD runs in on its cluster: ask, not always argocd
 
 export WORKDIR=~/argocd-onboard/${CLUSTER_NAME}-${TEAM}
 mkdir -p "$WORKDIR" && cd "$WORKDIR"

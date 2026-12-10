@@ -27,38 +27,10 @@ Run as a cluster admin, it goes through seven steps and prints each one:
 | 4 | the CA for the API's certificate: pulled from the API URL, read from a file, or skipped | no |
 | 5 | the kubeconfig: token plus CA (or `insecure-skip-tls-verify`) | no |
 | 6 | checks the kubeconfig: TLS, identity, allowed and denied actions | no |
-| 7 | the Argo CD cluster Secret, filled in, for the Argo CD team | no |
+| 7 | the Argo CD cluster Secret, filled in, for the `--destination` namespace on the Argo CD cluster | no |
 
 Steps 1-3 use `oc apply`, so running the script again is safe: it changes nothing that is already right, and the
 token stays the same.
-
-### One cluster in, the other cluster out
-
-The script runs against the cluster Argo CD deploys into: our OpenShift cluster. Its output, the cluster Secret, is
-applied to the cluster where Argo CD runs:
-
-```bash
-# 1. against the OpenShift cluster, as a cluster admin
-oc login https://api.<cluster>.<domain>:6443
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
-  -s https://api.<cluster>.<domain>:6443 --ca-file ./ca.pem
-#    writes argocd-cluster-<cluster>-team1.yaml
-
-# 2. on the cluster where Argo CD runs (or hand the file to whoever runs it)
-oc --context <argocd-cluster-context> apply -f argocd-cluster-<cluster>-team1.yaml
-```
-
-The CA mode decides whether the Secret carries `caData`:
-
-| Run with | `tlsClientConfig` in the cluster Secret | Argo CD |
-|---|---|---|
-| `--ca-file ca.pem` | `"insecure": false` and `"caData"`: the PEM file | checks the API's certificate against our CA |
-| no CA option (CA from the API URL) | `"insecure": false` and `"caData"`: the chain the API sent | checks the certificate against that chain |
-| `--insecure` | `"insecure": true`, no `caData` | does not check the certificate |
-
-All three are tested on kind: `test/kind/run.sh` runs the script against `deploy-hub-cluster`, applies each Secret
-to `argocd-hub-cluster` in turn, and checks that Argo CD can still sync through it
-([docs/REFERENCE-ARCHITECTURE.md](docs/REFERENCE-ARCHITECTURE.md)).
 
 ### Before you run it
 
@@ -67,29 +39,82 @@ to `argocd-hub-cluster` in turn, and checks that Argo CD can still sync through 
 - The target namespaces exist. The script stops if one is missing; Argo CD cannot create namespaces in this design.
 - `oc`, `base64`, and `openssl` (for the CA-from-URL mode) on your workstation. To use `kubectl`, set `KUBECTL=kubectl`.
 - The API URL is the hostname on the API's certificate, `https://api.<cluster>.<domain>:6443`, never an IP or `api-int`.
+- The namespace Argo CD runs in on its own cluster, for `--destination`. Ask the Argo CD team; it is not always
+  `argocd`, and the script has no default for it.
 
 ### Run it
 
-Pick the CA mode that matches how you trust the API's certificate:
+Two clusters, two logins. The script runs against the first cluster and writes two files; one of them, the cluster
+Secret, is applied to the second.
+
+| | Which cluster | In the kind test |
+|---|---|---|
+| first | the cluster Argo CD deploys **into**: our OpenShift cluster | `deploy-hub-cluster` |
+| second | the cluster where Argo CD **runs** | `argocd-hub-cluster` |
+
+**1. Log in to the first cluster and run the script**
 
 ```bash
-oc login https://api.<cluster>.<domain>:6443          # as a cluster admin
+oc login https://api.<cluster>.<domain>:6443        # the OpenShift cluster, as a cluster admin
 
-# Recommended: the corporate root CA (+ intermediates) as a PEM file
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+./make-argocd-kubeconfig.sh \
+  --team team1 \
+  --namespaces app-team-a,app-team-b \
+  --destination argocd \
+  --server https://api.<cluster>.<domain>:6443 \
+  --ca-file ./ca.pem
+```
+
+`--destination` is the namespace Argo CD runs in on the second cluster; the cluster Secret is written for that
+namespace. Use the name the Argo CD team gives you: the script refuses to run without it rather than guess `argocd`.
+
+The script writes two files, both mode 600, both holding a token that never expires:
+
+| File | Where it goes |
+|---|---|
+| `kubeconfig-<cluster>-team1-argocd-manager` | stays with you, to test access: `oc --kubeconfig kubeconfig-<cluster>-team1-argocd-manager get pods -n app-team-a` |
+| `argocd-cluster-<cluster>-team1.yaml` | to the second cluster: the Argo CD cluster Secret, already set to the `--destination` namespace |
+
+**2. Log in to the second cluster and apply the Secret**
+
+```bash
+oc login https://api.<argocd-cluster>.<domain>:6443    # or: oc config use-context <argocd-cluster>
+oc apply -f argocd-cluster-<cluster>-team1.yaml          # lands in the --destination namespace
+oc -n argocd get secret cluster-<cluster>-team1 \
+  -L argocd.argoproj.io/secret-type                      # use your --destination namespace in -n
+```
+
+No access to the second cluster? Send the file to its owners over a secure channel and they apply it. The script
+works on your current context, so log back in to the first cluster before running it again.
+
+**With `caData`, or without**
+
+The CA option decides what the Secret's `tlsClientConfig` holds:
+
+```bash
+# with caData, from the corporate root CA (+ intermediates) as a PEM file: recommended
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b -d argocd \
   -s https://api.<cluster>.<domain>:6443 --ca-file ./ca.pem
 
-# Default: pull the CA chain from the API URL itself (confirm the fingerprints it prints with the PKI team)
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+# with caData, from the chain the API sends (the default): confirm the fingerprints it prints with the PKI team
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b -d argocd \
   -s https://api.<cluster>.<domain>:6443
 
-# Fallback: no CA, TLS not verified
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+# without caData: TLS is not verified
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b -d argocd \
   -s https://api.<cluster>.<domain>:6443 --insecure
 ```
 
+| Run with | `tlsClientConfig` in the cluster Secret | Argo CD |
+|---|---|---|
+| `--ca-file ca.pem` | `"insecure": false` and `"caData"`: the PEM file | checks the API's certificate against our CA |
+| no CA option | `"insecure": false` and `"caData"`: the chain the API sent | checks the certificate against that chain |
+| `--insecure` | `"insecure": true`, no `caData` | does not check the certificate |
+
 `manual-runbook.md` step 4B shows where to get `ca.pem`: from the PKI team, or from the cluster's `user-ca-bundle`
-ConfigMap in `openshift-config`.
+ConfigMap in `openshift-config`. All three modes are tested on kind: `test/kind/run.sh` runs the script against
+`deploy-hub-cluster` with `--destination argocd`, applies each Secret to `argocd-hub-cluster` in turn, and checks
+that Argo CD can still sync through it ([docs/REFERENCE-ARCHITECTURE.md](docs/REFERENCE-ARCHITECTURE.md)).
 
 ### Check the output
 
@@ -117,24 +142,13 @@ server did not send its root" means the file holds only intermediates: it works 
 so prefer `--ca-file` with the root. "WARNING: only the server cert was sent" means the kubeconfig pins the server
 certificate and breaks when it is renewed.
 
-### Outputs
-
-Both files are written with mode 600 and hold a token that never expires, so treat them as secrets:
-
-| File | For |
-|---|---|
-| `kubeconfig-<cluster>-<team>-argocd-manager` | you, to test access: `oc --kubeconfig <file> get pods -n app-team-a` |
-| `argocd-cluster-<cluster>-<team>.yaml` | the Argo CD team: the cluster Secret, with `server`, `bearerToken`, `caData` (or `insecure: true`), `namespaces` and `clusterResources: "false"` |
-
 ### Hand-off to the Argo CD team
 
-Send `argocd-cluster-<cluster>-<team>.yaml` over a secure channel. They also need two settings of their own, both in
-`manual-runbook.md` under **Argo CD side**:
+Whether you applied the cluster Secret yourself (step 2) or sent it to them, the Argo CD team needs two settings of
+their own, both in `manual-runbook.md` under **Argo CD side**:
 
 - `resource.respectRBAC: "normal"` in `argocd-cm`, so Argo CD skips resource types the token cannot list;
 - an AppProject whose `destinations` are the same namespaces, with `clusterResourceWhitelist: []`.
-
-If their Argo CD does not run in the `argocd` namespace, pass `--argocd-namespace <ns>` so the Secret lands there.
 
 ### Options
 
@@ -142,20 +156,20 @@ If their Argo CD does not run in the `argocd` namespace, pass `--argocd-namespac
 |---|---|---|
 | `-t`, `--team NAME` | required | team name; the ServiceAccount becomes `<team>-argocd-manager` (lowercase, digits, `-`) |
 | `-n`, `--namespaces LIST` | required | comma-separated namespaces Argo CD may manage |
+| `-d`, `--destination NS` | required | the namespace Argo CD runs in, on the second cluster: where the cluster Secret goes (`--argocd-namespace` still works) |
 | `-s`, `--server URL` | current context | the API URL |
 | `--ca-from-server` | yes | pull the CA chain from the API URL |
 | `--ca-file FILE` | | use this PEM file (root + intermediates) |
 | `--insecure` | | no CA; `insecure-skip-tls-verify: true` and `"insecure": true` |
 | `-c`, `--cluster-name NAME` | from the API host | the cluster name in the kubeconfig and the Secret |
 | `-o`, `--out FILE` | `kubeconfig-<cluster>-<team>-argocd-manager` | the kubeconfig path |
-| `--argocd-namespace NS` | `argocd` | where the cluster Secret is applied on the Argo CD side |
 | `--sa-namespace NS` | `kube-system` | where the ServiceAccount lives |
 | `--role CLUSTERROLE` | `admin` | the ClusterRole bound in each namespace |
 | `--render` | | print the manifests for steps 1-3 and change nothing |
 | `--skip-apply` | | steps 1-3 are already applied; run steps 4-7 only |
 
 Each option can also come from the environment: `TEAM`, `NAMESPACES`, `API_SERVER`, `CLUSTER_NAME`, `CA_FILE`,
-`OUT`, `ARGOCD_NS`, `SA_NAMESPACE`, `ROLE`, and `KUBECTL`.
+`OUT`, `DESTINATION` (or `ARGOCD_NS`), `SA_NAMESPACE`, `ROLE`, and `KUBECTL`.
 
 ### When someone else applies the objects
 
@@ -166,7 +180,7 @@ Where a change goes through review or GitOps, split the run in two:
 ./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --render > team1-argocd-manager.yaml
 
 # 2. once they are applied, build the kubeconfig and the cluster Secret from what is on the cluster
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --skip-apply --ca-file ./ca.pem
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b -d argocd --skip-apply --ca-file ./ca.pem
 ```
 
 ### Day two

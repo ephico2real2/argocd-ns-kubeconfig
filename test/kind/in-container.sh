@@ -89,11 +89,12 @@ script_mode() {   # name, script CA arguments...
   mkdir -p "$dir" && cd "$dir" || return 1
   echo; echo "--- make-argocd-kubeconfig.sh -t ${TEAM} ($mode)"
   out="$(bash /out/work/make-argocd-kubeconfig.sh -t "$TEAM" -n app-team-a,app-team-b \
-          -s "$API_URL" -c "$CLUSTER_NAME" "$@" 2>&1)"; rc=$?
+          -d "$ARGOCD_NS" -s "$API_URL" -c "$CLUSTER_NAME" "$@" 2>&1)"; rc=$?
   echo "$out" | tee "$dir/run.log"
   secret="argocd-cluster-${CLUSTER_NAME}-${TEAM}.yaml"
-  if [ $rc -eq 0 ] && ! echo "$out" | grep -q '^   WARN ' && [ -s "$secret" ]; then
-    pass "script ($mode): steps 1-7, every check in step 6 ok"
+  if [ $rc -eq 0 ] && ! echo "$out" | grep -q '^   WARN ' && [ -s "$secret" ] \
+     && grep -q "^  namespace: ${ARGOCD_NS}\$" "$secret"; then
+    pass "script ($mode): steps 1-7, every check in step 6 ok, Secret for namespace ${ARGOCD_NS} (--destination)"
     cp "$secret" "/out/work/secret-script-${mode}.yaml"
   else
     fail "script ($mode) (rc=$rc)"; return 1

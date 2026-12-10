@@ -13,7 +13,11 @@
 #   4. CA bundle       --ca-from-server (default) | --ca-file FILE | --insecure
 #   5. kubeconfig      token + CA (or insecure-skip-tls-verify)
 #   6. Verify          TLS, identity, allowed and denied actions
-#   7. Argo CD Secret  argocd-cluster-<cluster>-<team>.yaml for the Argo CD team
+#   7. Argo CD Secret  argocd-cluster-<cluster>-<team>.yaml, for the namespace given by
+#                      --destination on the Argo CD cluster
+#
+# Two clusters: run this logged in to the cluster Argo CD deploys INTO; then apply
+# the Secret it writes to the cluster where Argo CD RUNS, in the --destination namespace.
 #
 # Modes:
 #   default        steps 1-7
@@ -33,17 +37,22 @@ CLUSTER_NAME="${CLUSTER_NAME:-}"
 CA_MODE="${CA_MODE:-}"            # server | file | insecure (default: file if CA_FILE set, else server)
 CA_FILE="${CA_FILE:-}"
 OUT="${OUT:-}"
-ARGOCD_NS="${ARGOCD_NS:-argocd}"
+DESTINATION="${DESTINATION:-${ARGOCD_NS:-}}"   # namespace Argo CD runs in; no default on purpose
 KUBECTL="${KUBECTL:-oc}"
 MODE="apply"
 
 usage() {
   cat <<'EOF'
-Usage: make-argocd-kubeconfig.sh -t TEAM -n ns1,ns2[,...] [options]
+Usage: make-argocd-kubeconfig.sh -t TEAM -n ns1,ns2[,...] -d ARGOCD_NAMESPACE [options]
+
+Run it logged in to the cluster Argo CD deploys into. Apply the Secret it writes to
+the cluster where Argo CD runs.
 
 Required:
   -t, --team NAME          Team name; ServiceAccount becomes <team>-argocd-manager
   -n, --namespaces LIST    Comma-separated namespaces Argo CD may manage
+  -d, --destination NS     Namespace Argo CD runs in, on the Argo CD cluster
+                           (often argocd); the cluster Secret is written for it
 
 CA (pick one; default --ca-from-server):
       --ca-from-server     Pull the CA chain from the API URL itself (openssl s_client)
@@ -54,7 +63,6 @@ Options:
   -s, --server URL         API URL (default: server of your current context)
   -c, --cluster-name NAME  Cluster name in the kubeconfig (default: from API host)
   -o, --out FILE           Output kubeconfig (default: kubeconfig-<cluster>-<team>-argocd-manager)
-      --argocd-namespace NS Namespace Argo CD runs in, for the cluster Secret (default: argocd)
       --sa-namespace NS    Where the ServiceAccount lives (default: kube-system)
       --role CLUSTERROLE   ClusterRole bound in each namespace (default: admin)
       --render             Print the manifests only; change nothing
@@ -77,7 +85,7 @@ while [[ $# -gt 0 ]]; do
     --ca-file)         CA_MODE="file"; CA_FILE="$2"; shift 2 ;;
     --insecure)        CA_MODE="insecure"; shift ;;
     -o|--out)          OUT="$2"; shift 2 ;;
-    --argocd-namespace) ARGOCD_NS="$2"; shift 2 ;;
+    -d|--destination|--argocd-namespace) DESTINATION="$2"; shift 2 ;;
     --sa-namespace)    SA_NAMESPACE="$2"; shift 2 ;;
     --role)            ROLE="$2"; shift 2 ;;
     --render)          MODE="render"; shift ;;
@@ -92,6 +100,11 @@ if [[ -z "$CA_MODE" ]]; then
   if [[ -n "$CA_FILE" ]]; then CA_MODE="file"; else CA_MODE="server"; fi
 fi
 [[ -n "$NAMESPACES" ]] || { usage >&2; die "--namespaces is required"; }
+if [[ "$MODE" != "render" ]]; then
+  [[ -n "$DESTINATION" ]] || { usage >&2; die "--destination is required: the namespace Argo CD runs in on the Argo CD cluster (for example argocd)"; }
+  [[ "$DESTINATION" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] \
+    || die "destination '$DESTINATION' is not a valid namespace name"
+fi
 [[ "$TEAM" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] \
   || die "team '$TEAM' must be lowercase letters, digits and '-' (DNS-1123)"
 
@@ -198,6 +211,7 @@ info "Cluster    : $CLUSTER_NAME"
 info "Identity   : system:serviceaccount:${SA_NAMESPACE}:${SA_NAME}"
 info "Namespaces : ${NS_LIST[*]}  (ClusterRole '${ROLE}' via RoleBinding)"
 info "CA source  : $CA_MODE${CA_FILE:+ ($CA_FILE)}"
+info "Destination: namespace '${DESTINATION}' on the Argo CD cluster (for the cluster Secret)"
 
 umask 077
 WORKDIR="$(mktemp -d)"
@@ -400,7 +414,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: cluster-${CLUSTER_NAME}-${TEAM}
-  namespace: ${ARGOCD_NS}
+  namespace: ${DESTINATION}
   labels:
     argocd.argoproj.io/secret-type: cluster
 type: Opaque
@@ -419,3 +433,5 @@ chmod 600 "$SECRET_OUT"
 info "Wrote $SECRET_OUT (mode 600)"
 
 info "Done. $OUT and $SECRET_OUT contain a non-expiring token: store them as secrets."
+info "Next, on the cluster where Argo CD runs:"
+info "  oc --context <argocd-cluster> apply -f $SECRET_OUT     # lands in namespace ${DESTINATION}"
