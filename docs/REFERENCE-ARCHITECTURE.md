@@ -110,10 +110,13 @@ be changed by whoever runs Argo CD.
 ## What the test proves
 
 `.github/workflows/argocd-two-clusters.yaml` runs each stage as its own step. Run
-[48482445576](https://github.com/ephico2real2/argocd-ns-kubeconfig/actions/runs/48482445576) passed all 29
+[48534148968](https://github.com/ephico2real2/argocd-ns-kubeconfig/actions/runs/48534148968) passed all 38
 checks with Argo CD v3.6.6:
 
 - runbook steps 1–7 with a CA file, with the CA taken from the API URL, and with `INSECURE=true`;
+- `make-argocd-kubeconfig.sh` against `deploy-hub-cluster` with `--ca-file` (a Secret with `caData`), with
+  `--insecure` (`"insecure": true`, no `caData`), and with the CA from the API URL, every step 6 check `ok`;
+- the script's cluster Secret, with `caData`, applied to `argocd-hub-cluster` as Argo CD's only way in;
 - hello-world Synced and Healthy in `app-team-a`, answering "Hello, world from Argo CD" on its Service;
 - `forbidden-probe` never synced and created nothing in `other-ns`;
 - a cluster Secret with a wrong `caData` cannot reach the cluster; every other Secret lets Argo CD restore a
