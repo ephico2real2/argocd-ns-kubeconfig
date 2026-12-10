@@ -242,14 +242,14 @@ a { color: var(--remote); }
     <h2>What stands in for what</h2>
     <div class="tbl">
       <table>
-        <thead><tr><th>In the kind test</th><th>On the BEN</th></tr></thead>
+        <thead><tr><th>In the kind test</th><th>On-prem</th></tr></thead>
         <tbody>
           <tr><td><code>argocd-hub-cluster</code></td><td>the other team's cluster running open-source Argo CD</td></tr>
           <tr><td><code>deploy-hub-cluster</code></td><td>our OpenShift cluster</td></tr>
           <tr><td>API at the node IP, <code>172.18.0.x:6443</code></td><td><code>api.&lt;cluster&gt;.&lt;domain&gt;:6443</code>, the hostname on the custom certificate</td></tr>
           <tr><td>the kind CA</td><td>the corporate root CA and intermediates</td></tr>
-          <tr><td>this GitHub repository</td><td>a BEN GitLab repository</td></tr>
-          <tr><td><code>docker.io/nginxinc/nginx-unprivileged</code></td><td>the same image mirrored to SRES</td></tr>
+          <tr><td>this GitHub repository</td><td>an on-prem GitLab repository</td></tr>
+          <tr><td><code>docker.io/nginxinc/nginx-unprivileged</code></td><td>the same image mirrored to the on-prem registry</td></tr>
           <tr><td>the runner as kind admin</td><td><code>oc login</code> as a cluster admin</td></tr>
         </tbody>
       </table>

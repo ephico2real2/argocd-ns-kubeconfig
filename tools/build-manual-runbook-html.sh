@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds manual-runbook.html from manual-runbook.md: one self-contained page (no CDN, works offline on the BEN).
+# Builds manual-runbook.html from manual-runbook.md: one self-contained page (no CDN, works offline on-prem).
 # The figure is the diagram-kit PNG docs/diagrams/runbook-architecture/architecture.light.png, embedded as a data URI.
 # Render it first (manual-runbook.md, "Diagram sources"); CI does both on main.
 # Needs pandoc and python3. Run from anywhere: tools/build-manual-runbook-html.sh

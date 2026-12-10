@@ -51,11 +51,11 @@ a { color: var(--remote); }
     <h2>How the runbook's objects connect the two clusters</h2>
     <figure>
       <div class="fig-scroll">
-        <svg viewBox="0 0 1000 556" role="img" aria-label="Argo CD's repo-server renders manifests from BEN GitLab. The application controller reads the cluster Secret and argocd-cm, then calls the OpenShift API on port 6443 with the bearer token and checks the API's custom certificate against caData. The API authenticates the token as kube-system/team-argocd-manager, which has admin only in app-team-a and app-team-b; every other namespace and all cluster-scoped kinds are refused with 403.">
+        <svg viewBox="0 0 1000 556" role="img" aria-label="Argo CD's repo-server renders manifests from the on-prem GitLab. The application controller reads the cluster Secret and argocd-cm, then calls the OpenShift API on port 6443 with the bearer token and checks the API's custom certificate against caData. The API authenticates the token as kube-system/team-argocd-manager, which has admin only in app-team-a and app-team-b; every other namespace and all cluster-scoped kinds are refused with 403.">
           <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
           <g font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600">
             <rect x="20" y="14" width="220" height="30" rx="6" fill="var(--none-wash)" stroke="var(--none)"/>
-            <text x="130" y="34" text-anchor="middle" fill="var(--none)">GIT · BEN GITLAB</text>
+            <text x="130" y="34" text-anchor="middle" fill="var(--none)">GIT · ON-PREM GITLAB</text>
             <rect x="270" y="14" width="310" height="30" rx="6" fill="var(--host-wash)" stroke="var(--host)"/>
             <text x="425" y="34" text-anchor="middle" fill="var(--host)">ARGO CD CLUSTER · EXTERNAL</text>
             <rect x="655" y="14" width="330" height="30" rx="6" fill="var(--remote-wash)" stroke="var(--remote)"/>
@@ -75,7 +75,7 @@ a { color: var(--remote); }
           </g>
           <g font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor">
             <rect x="30" y="64" width="200" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <text x="44" y="86" font-weight="600">BEN GitLab</text>
+            <text x="44" y="86" font-weight="600">on-prem GitLab</text>
             <text x="44" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">manifest repositories</text>
             <text x="44" y="119" fill="var(--muted)">outside both clusters</text>
 

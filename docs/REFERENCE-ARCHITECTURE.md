@@ -125,14 +125,14 @@ checks with Argo CD v3.6.6:
 
 ## From kind to OpenShift
 
-| In the kind test | On the BEN |
+| In the kind test | On-prem |
 |---|---|
 | `argocd-hub-cluster` | the other team's cluster running open-source Argo CD |
 | `deploy-hub-cluster` | our OpenShift cluster |
 | API at the node IP, `172.18.0.x:6443` | `api.<cluster>.<domain>:6443`, the hostname on the custom certificate |
 | the kind CA | the corporate root CA and intermediates |
-| this GitHub repository | a BEN GitLab repository |
-| `docker.io/nginxinc/nginx-unprivileged` | the same image mirrored to SRES (`apps/hello-world/overlays/openshift`) |
+| this GitHub repository | an on-prem GitLab repository |
+| `docker.io/nginxinc/nginx-unprivileged` | the same image mirrored to the on-prem registry (`apps/hello-world/overlays/openshift`) |
 | a Service, reached from a pod | a Route, from the OpenShift overlay |
 | the runner as kind admin | `oc login` as a cluster admin |
 

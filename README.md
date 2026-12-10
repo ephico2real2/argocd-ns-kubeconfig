@@ -209,7 +209,7 @@ Where a change goes through review or GitOps, split the run in two:
 `apps/hello-world/base` is a small nginx (non-root, port 8080, all capabilities
 dropped) that answers "Hello, world from Argo CD". It fits OpenShift's
 `restricted-v2` SCC. `apps/hello-world/overlays/openshift` adds an edge Route;
-uncomment its `images:` entry to pull from the SRES mirror on the BEN.
+uncomment its `images:` entry to pull from the on-prem registry mirror.
 
 ## Testing on kind
 

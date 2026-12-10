@@ -23,14 +23,14 @@ Follow **Procedure** below: every file is created inline with `cat <<EOF`. Steps
 ## How it works
 
 <!-- markdownlint-disable MD033 -->
-<img src="docs/diagrams/runbook-architecture/architecture.light.png" alt="Argo CD's repo-server renders manifests from BEN GitLab. The application controller reads the cluster Secret and argocd-cm, then calls the OpenShift API on port 6443 with the bearer token and checks the API's custom certificate against caData. The API authenticates the token as kube-system/team-argocd-manager, which has admin only in app-team-a and app-team-b; every other namespace and all cluster-scoped kinds are refused with 403.">
+<img src="docs/diagrams/runbook-architecture/architecture.light.png" alt="Argo CD's repo-server renders manifests from the on-prem GitLab. The application controller reads the cluster Secret and argocd-cm, then calls the OpenShift API on port 6443 with the bearer token and checks the API's custom certificate against caData. The API authenticates the token as kube-system/team-argocd-manager, which has admin only in app-team-a and app-team-b; every other namespace and all cluster-scoped kinds are refused with 403.">
 <!-- markdownlint-enable MD033 -->
 
 *Argo CD never runs on OpenShift: OpenShift sees one ServiceAccount calling its API. The cluster Secret and the RoleBindings must name the same namespaces.*
 
 ```text
 GIT              ARGO CD CLUSTER (external)                    OUR OPENSHIFT CLUSTER
-BEN GitLab  -->  argocd-repo-server                            kube-system: SA <team>-argocd-manager
+GitLab      -->  argocd-repo-server                            kube-system: SA <team>-argocd-manager
                    | rendered manifests                          ^ authenticates as
                    v                                             |
                  application controller + server  -- HTTPS, token / TLS, caData -->  API server :6443
@@ -41,16 +41,16 @@ BEN GitLab  -->  argocd-repo-server                            kube-system: SA <
                                                                                           cluster scope
 ```
 
-The repo-server renders manifests from BEN GitLab. The controller and server read the cluster Secret, call `api.<cluster>.<domain>:6443` with the bearer token, and verify the custom certificate against `caData`. OpenShift maps the token to `system:serviceaccount:kube-system:<team>-argocd-manager`; RBAC allows `admin` only where a RoleBinding exists, and everything else returns 403.
+The repo-server renders manifests from the on-prem GitLab. The controller and server read the cluster Secret, call `api.<cluster>.<domain>:6443` with the bearer token, and verify the custom certificate against `caData`. OpenShift maps the token to `system:serviceaccount:kube-system:<team>-argocd-manager`; RBAC allows `admin` only where a RoleBinding exists, and everything else returns 403.
 
 ## Prerequisites
 
 Everything below must be true before the cluster is registered; the network path is the one most likely to need a ticket.
 
-- [ ] **Network on BEN:** the Argo CD application-controller and argocd-server pods can open TCP 6443 to `api.<cluster>.<domain>:6443` (firewall rules, no proxy in between).
+- [ ] **Network on-prem:** the Argo CD application-controller and argocd-server pods can open TCP 6443 to `api.<cluster>.<domain>:6443` (firewall rules, no proxy in between).
 - [ ] **DNS:** the Argo CD cluster resolves `api.<cluster>.<domain>` to the same address our workstations use. The `server` URL must use the hostname on the custom certificate, never an IP or `api-int`.
-- [ ] **Git access:** the Argo CD repo-server reaches the BEN GitLab repo that holds the manifests. The target cluster is not involved in this hop.
-- [ ] **Images:** every manifest Argo CD syncs pulls from SRES or the BEN GitLab registry.
+- [ ] **Git access:** the Argo CD repo-server reaches the on-prem GitLab repo that holds the manifests. The target cluster is not involved in this hop.
+- [ ] **Images:** every manifest Argo CD syncs pulls from an on-prem registry (the internal mirror or the GitLab registry).
 - [ ] **Argo CD version:** supports `resource.respectRBAC` in `argocd-cm` (check that the docs for the version the Argo CD team runs list it).
 - [ ] **Argo CD access:** someone with write access to the Argo CD namespace (`argocd` by default) on the Argo CD cluster, to create the cluster Secret and AppProject.
 - [ ] **CA bundle:** our corporate root CA plus intermediates as PEM, verified with `curl --cacert ca.pem https://api.<cluster>.<domain>:6443/version`.
@@ -454,7 +454,7 @@ metadata:
   namespace: argocd
 spec:
   sourceRepos:
-  - https://<ben-gitlab>/<group>/<repo>.git
+  - https://<gitlab-host>/<group>/<repo>.git
   destinations:
   - server: https://api.<cluster>.<domain>:6443
     namespace: app-team-a
@@ -504,7 +504,7 @@ Day-two work is mostly adding namespaces and replacing the token. Neither needs 
 | `... is forbidden: User "system:serviceaccount:kube-system:<team>-argocd-manager" cannot ...` | Namespace missing a RoleBinding, or a cluster-scoped kind in the app | `oc auth can-i --as=system:serviceaccount:kube-system:<team>-argocd-manager <verb> <kind> -n <ns>` |
 | Cluster shows a sync or cache error for a resource type | `respectRBAC` not set, or the type is cluster-scoped | Confirm `resource.respectRBAC` in `argocd-cm` |
 | Pods rejected, or crash on file permissions | Image needs root or a fixed UID under `restricted-v2` | `oc -n <ns> get pod <pod> -o jsonpath='{.metadata.annotations.openshift\.io/scc}'`; fix the image or request an SCC |
-| Dial timeout | Firewall or DNS on the BEN | From an Argo CD pod: `curl -k https://api.<cluster>.<domain>:6443/version` |
+| Dial timeout | Firewall or DNS on-prem | From an Argo CD pod: `curl -k https://api.<cluster>.<domain>:6443/version` |
 
 ## Diagram sources
 
