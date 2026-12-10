@@ -1,0 +1,257 @@
+<!-- SPDX-License-Identifier: MIT-0. Started from the diagram-kit template, https://github.com/ephico2real2/diagram-kit -->
+<title>Two-Cluster Argo CD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --ground: #f5f6f8; --surface: #ffffff; --ink: #18212c; --muted: #58636f; --rule: #d7dce3;
+  --host: #a55a0b; --host-wash: #fbf1e4; --remote: #0e6f68; --remote-wash: #e3f3f1;
+  --gap: #b3261e; --gap-wash: #fbe9e7; --none: #5f6a77; --none-wash: #eef0f3;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--ground); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; margin: 0; }
+.page { max-width: 1060px; margin: 0 auto; padding-inline: 16px; padding-block: 40px 72px; display: grid; gap: 44px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0 0 6px; font-weight: 600; text-wrap: balance; }
+p { margin: 0; max-width: 72ch; }
+.lede { font-size: 17px; max-width: 70ch; }
+.muted { color: var(--muted); }
+code { font-family: var(--font-mono); font-size: .9em; }
+section { display: grid; gap: 14px; }
+figure { margin: 0; display: grid; gap: 10px; }
+.fig-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; }
+.fig-scroll svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 80ch; }
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+th { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--ground); }
+tr:last-child td { border-bottom: 0; }
+a { color: var(--remote); }
+:focus-visible { outline: 2px solid var(--remote); outline-offset: 2px; }
+</style>
+
+<div class="page">
+  <header>
+    <div class="eyebrow">argocd-ns-kubeconfig · reference architecture · 2026-12-10</div>
+    <h1>Argo CD in one cluster deploys into another, namespace by namespace</h1>
+    <p class="lede">The kind test builds two clusters. <code>argocd-hub-cluster</code> runs Argo CD, standing in for the
+      external Argo CD. <code>deploy-hub-cluster</code> stands in for OpenShift. Argo CD reaches it with one
+      ServiceAccount token that has <code>admin</code> only in the namespaces it is bound to. Drawn from
+      <code>test/kind/run.sh</code> and <code>RUNBOOK.md</code>, and measured in CI run 48482445576.</p>
+  </header>
+
+  <section>
+    <h2>How the two clusters are set up</h2>
+    <figure>
+      <div class="fig-scroll">
+        <svg viewBox="0 0 980 524" role="img" aria-label="The runner creates both kind clusters, installs Argo CD in argocd-hub-cluster, runs runbook steps 1 to 3 against deploy-hub-cluster to create the ServiceAccount, its token Secret and the RoleBindings, reads the token and CA in steps 4 to 7, and applies the cluster Secret, AppProject and Applications to argocd-hub-cluster.">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+          <g font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600">
+            <rect x="20" y="14" width="270" height="30" rx="6" fill="var(--none-wash)" stroke="var(--none)"/>
+            <text x="155" y="34" text-anchor="middle" fill="var(--none)">RUNNER · CI or your Mac</text>
+            <rect x="320" y="14" width="300" height="30" rx="6" fill="var(--host-wash)" stroke="var(--host)"/>
+            <text x="470" y="34" text-anchor="middle" fill="var(--host)">ARGOCD-HUB-CLUSTER</text>
+            <rect x="650" y="14" width="310" height="30" rx="6" fill="var(--remote-wash)" stroke="var(--remote)"/>
+            <text x="805" y="34" text-anchor="middle" fill="var(--remote)">DEPLOY-HUB-CLUSTER</text>
+          </g>
+          <line x1="305" y1="14" x2="305" y2="460" stroke="var(--rule)" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <line x1="635" y1="14" x2="635" y2="460" stroke="var(--rule)" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <g fill="none" stroke="currentColor" stroke-width="1.2">
+            <line x1="280" y1="100" x2="333" y2="100" marker-end="url(#ah)"/>
+            <path d="M280,72 H296 V54 H807 V62" marker-end="url(#ah)"/>
+            <line x1="280" y1="177" x2="333" y2="177" marker-end="url(#ah)"/>
+            <line x1="280" y1="259" x2="663" y2="259" marker-end="url(#ah)"/>
+            <path d="M720,290 V300 H155 V308" marker-end="url(#ah)"/>
+            <line x1="280" y1="423" x2="333" y2="423" marker-end="url(#ah)"/>
+          </g>
+          <g font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor">
+            <rect x="30" y="64" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="86" font-weight="600">① kind create cluster, twice</text>
+            <text x="44" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">clusters/kind/*.yaml</text>
+            <text x="44" y="119" fill="var(--muted)">nodes join Docker network kind</text>
+
+            <rect x="30" y="146" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="168" font-weight="600">② install Argo CD</text>
+            <text x="44" y="185">stable manifest, server-side apply</text>
+            <text x="44" y="201" fill="var(--muted)">plus a read-only Git token</text>
+
+            <rect x="30" y="228" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="250" font-weight="600">③ runbook steps 1–3</text>
+            <text x="44" y="267">as cluster admin (kind admin)</text>
+            <text x="44" y="283" fill="var(--muted)">taken from RUNBOOK.md as written</text>
+
+            <rect x="30" y="310" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="332" font-weight="600">④ runbook steps 4–7</text>
+            <text x="44" y="349">CA, kubeconfig, verify, Secret</text>
+            <text x="44" y="365" fill="var(--muted)">reads only; writes local files</text>
+
+            <rect x="30" y="392" width="250" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="414" font-weight="600">⑤ apply to argocd-hub-cluster</text>
+            <text x="44" y="431">the cluster Secret from step 7</text>
+            <text x="44" y="447" fill="var(--muted)">plus AppProject, Applications</text>
+
+            <rect x="335" y="64" width="270" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="349" y="86" font-weight="600">control-plane node (container)</text>
+            <text x="349" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">pods 10.30/16 · svc 10.31/16</text>
+            <text x="349" y="119" fill="var(--muted)">one node, Argo CD runs on it</text>
+
+            <rect x="335" y="146" width="270" height="62" rx="8" fill="var(--host-wash)" stroke="var(--host)" stroke-width="1.5"/>
+            <text x="349" y="168" font-weight="600" fill="var(--host)">namespace argocd</text>
+            <text x="349" y="185">server, repo-server, controller</text>
+            <text x="349" y="201" fill="var(--muted)">argocd-cm: respectRBAC normal</text>
+
+            <rect x="335" y="392" width="270" height="62" rx="8" fill="var(--host-wash)" stroke="var(--host)" stroke-width="1.5"/>
+            <text x="349" y="414" font-weight="600" fill="var(--host)">cluster Secret + AppProject</text>
+            <text x="349" y="431" font-family="IBM Plex Mono, monospace" font-size="11.5">cluster-deploy-hub-cluster-team1</text>
+            <text x="349" y="447" fill="var(--muted)">Applications: hello-world, probe</text>
+
+            <rect x="665" y="64" width="285" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="679" y="86" font-weight="600">control-plane node (container)</text>
+            <text x="679" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">API https://172.18.0.x:6443</text>
+            <text x="679" y="119" fill="var(--muted)">the kind CA signs the API cert</text>
+
+            <rect x="665" y="228" width="285" height="62" rx="8" fill="var(--remote-wash)" stroke="var(--remote)" stroke-width="1.5"/>
+            <text x="679" y="250" font-weight="600" fill="var(--remote)">namespace kube-system</text>
+            <text x="679" y="267" font-family="IBM Plex Mono, monospace" font-size="11.5">SA team1-argocd-manager</text>
+            <text x="679" y="283" fill="var(--muted)">and its token Secret, no expiry</text>
+
+            <rect x="665" y="310" width="285" height="62" rx="8" fill="var(--remote-wash)" stroke="var(--remote)" stroke-width="1.5"/>
+            <text x="679" y="332" font-weight="600" fill="var(--remote)">app-team-a, app-team-b</text>
+            <text x="679" y="349">RoleBinding → ClusterRole admin</text>
+            <text x="679" y="365" fill="var(--muted)">one per namespace, from step 3</text>
+
+            <rect x="665" y="392" width="285" height="62" rx="8" fill="var(--none-wash)" stroke="var(--none)" stroke-width="1.5"/>
+            <text x="679" y="414" font-weight="600" fill="var(--none)">namespace other-ns</text>
+            <text x="679" y="431">no RoleBinding, not in the list</text>
+            <text x="679" y="447" fill="var(--muted)">where the probe must fail</text>
+
+            <text x="470" y="318" text-anchor="middle" fill="var(--muted)" font-size="11.5">token and CA, read in steps 4–5</text>
+            <text x="30" y="488" fill="var(--muted)">After ⑤, Argo CD connects to deploy-hub-cluster on its own: the next figure.</text>
+            <text x="30" y="508">Solid = an action, in the order numbered. <tspan fill="var(--host)" font-weight="600">Amber</tspan> = Argo CD's side, <tspan fill="var(--remote)" font-weight="600">teal</tspan> = what its token may use.</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>The runner builds both clusters and does every setup step; only steps 1–3 change deploy-hub-cluster,
+        and only step ⑤ hands anything to Argo CD. All of it is built and runs in CI today.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>How Argo CD deploys into the second cluster</h2>
+    <figure>
+      <div class="fig-scroll">
+        <svg viewBox="0 0 980 556" role="img" aria-label="Argo CD's repo-server clones apps/hello-world/base from this repository. The application controller reads the cluster Secret and the AppProject, then calls deploy-hub-cluster's API on port 6443 with the bearer token and checks the API's certificate against caData. The API authenticates the token as kube-system/team1-argocd-manager, which has admin only in app-team-a and app-team-b; hello-world lands in app-team-a, and other-ns is refused.">
+          <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+          <g font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600">
+            <rect x="20" y="14" width="220" height="30" rx="6" fill="var(--none-wash)" stroke="var(--none)"/>
+            <text x="130" y="34" text-anchor="middle" fill="var(--none)">GIT · outside both</text>
+            <rect x="270" y="14" width="310" height="30" rx="6" fill="var(--host-wash)" stroke="var(--host)"/>
+            <text x="425" y="34" text-anchor="middle" fill="var(--host)">ARGOCD-HUB-CLUSTER</text>
+            <rect x="655" y="14" width="305" height="30" rx="6" fill="var(--remote-wash)" stroke="var(--remote)"/>
+            <text x="807" y="34" text-anchor="middle" fill="var(--remote)">DEPLOY-HUB-CLUSTER</text>
+          </g>
+          <line x1="255" y1="14" x2="255" y2="490" stroke="var(--rule)" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <line x1="617" y1="14" x2="617" y2="490" stroke="var(--rule)" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <g fill="none" stroke-width="1.2">
+            <line x1="230" y1="95" x2="283" y2="95" stroke="currentColor" marker-end="url(#ah2)"/>
+            <line x1="420" y1="126" x2="420" y2="162" stroke="currentColor" marker-end="url(#ah2)"/>
+            <line x1="565" y1="195" x2="668" y2="195" stroke="currentColor" marker-end="url(#ah2)"/>
+            <line x1="810" y1="226" x2="810" y2="260" stroke="currentColor" marker-end="url(#ah2)"/>
+            <line x1="420" y1="262" x2="420" y2="228" stroke="var(--muted)" stroke-dasharray="6 5" marker-end="url(#ah2)"/>
+            <path d="M565,373 H580 V215 H567" stroke="var(--muted)" stroke-dasharray="6 5" marker-end="url(#ah2)"/>
+            <line x1="810" y1="164" x2="810" y2="128" stroke="var(--muted)" stroke-dasharray="6 5" marker-end="url(#ah2)"/>
+          </g>
+          <g font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor">
+            <rect x="30" y="64" width="200" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="86" font-weight="600">this repository</text>
+            <text x="44" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">apps/hello-world/base</text>
+            <text x="44" y="119" fill="var(--muted)">at the pushed commit</text>
+
+            <rect x="285" y="64" width="280" height="62" rx="8" fill="var(--host-wash)" stroke="var(--host)" stroke-width="1.5"/>
+            <text x="299" y="86" font-weight="600" fill="var(--host)">argocd-repo-server</text>
+            <text x="299" y="103">clones over HTTPS, renders the base</text>
+            <text x="299" y="119" fill="var(--muted)">read-only token: repository Secret</text>
+
+            <rect x="285" y="164" width="280" height="62" rx="8" fill="var(--host-wash)" stroke="var(--host)" stroke-width="1.5"/>
+            <text x="299" y="186" font-weight="600" fill="var(--host)">argocd-application-controller</text>
+            <text x="299" y="203">syncs Application hello-world</text>
+            <text x="299" y="219" fill="var(--muted)">respectRBAC normal · selfHeal on</text>
+
+            <rect x="285" y="264" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="299" y="286" font-weight="600">cluster Secret (from step 7)</text>
+            <text x="299" y="303" font-family="IBM Plex Mono, monospace" font-size="11.5">namespaces: app-team-a,app-team-b</text>
+            <text x="299" y="319" fill="var(--muted)">server, bearerToken, caData</text>
+
+            <rect x="285" y="342" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="299" y="364" font-weight="600">AppProject team1-deploy-hub-cluster</text>
+            <text x="299" y="381">destinations: app-team-a, app-team-b</text>
+            <text x="299" y="397" fill="var(--muted)">no cluster-scoped kinds</text>
+
+            <rect x="670" y="64" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="684" y="86" font-weight="600">namespace kube-system</text>
+            <text x="684" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">SA team1-argocd-manager</text>
+            <text x="684" y="119" fill="var(--muted)">token Secret: no expiry, revocable</text>
+
+            <rect x="670" y="164" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="684" y="186" font-weight="600">kube-apiserver :6443</text>
+            <text x="684" y="203">TLS cert signed by the kind CA</text>
+            <text x="684" y="219" fill="var(--muted)">RBAC: admin only where bound</text>
+
+            <rect x="670" y="262" width="280" height="62" rx="8" fill="var(--remote-wash)" stroke="var(--remote)" stroke-width="1.5"/>
+            <text x="684" y="284" font-weight="600" fill="var(--remote)">app-team-a · RoleBinding → admin</text>
+            <text x="684" y="301" font-family="IBM Plex Mono, monospace" font-size="11.5">Deployment, Service, ConfigMap</text>
+            <text x="684" y="317" fill="var(--muted)">hello-world answers on :8080</text>
+
+            <rect x="670" y="342" width="280" height="62" rx="8" fill="var(--remote-wash)" stroke="var(--remote)" stroke-width="1.5"/>
+            <text x="684" y="364" font-weight="600" fill="var(--remote)">app-team-b · RoleBinding → admin</text>
+            <text x="684" y="381">managed; nothing deployed in the test</text>
+            <text x="684" y="397" fill="var(--muted)">same rights as app-team-a</text>
+
+            <rect x="670" y="422" width="280" height="62" rx="8" fill="var(--gap-wash)" stroke="var(--gap)" stroke-width="1.5"/>
+            <text x="684" y="444" font-weight="600" fill="var(--gap)">other-ns · no RoleBinding</text>
+            <text x="684" y="461">not in the namespaces list</text>
+            <text x="684" y="477" fill="var(--gap)">forbidden-probe: "not managed"</text>
+
+            <text x="428" y="148" fill="var(--muted)" font-size="11.5">rendered manifests</text>
+            <text x="428" y="250" fill="var(--muted)" font-size="11.5">credentials</text>
+            <text x="586" y="300" fill="var(--muted)" font-size="11.5">allowed</text>
+            <text x="586" y="314" fill="var(--muted)" font-size="11.5">targets</text>
+            <text x="623" y="187" text-anchor="middle" fill="var(--muted)" font-size="11.5">HTTPS, token</text>
+            <text x="623" y="211" text-anchor="middle" fill="var(--muted)" font-size="11.5">TLS, caData</text>
+            <text x="818" y="150" fill="var(--muted)" font-size="11.5">authenticates as</text>
+            <text x="818" y="248" fill="var(--muted)" font-size="11.5">create, patch</text>
+            <text x="30" y="520" fill="var(--muted)">One token, checked against one CA, works only where a RoleBinding and the namespaces list agree.</text>
+            <text x="30" y="540">Solid = traffic or a call.  Dashed grey = a relationship, not traffic.  <tspan fill="var(--gap)" font-weight="600">Red</tspan> = refused.</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>Argo CD runs only in argocd-hub-cluster; deploy-hub-cluster sees one ServiceAccount calling its API.
+        hello-world syncs into app-team-a, and other-ns is refused twice: Argo CD does not manage it, and the token has no
+        rights there. Built and measured in CI.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>What stands in for what</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>In the kind test</th><th>On the BEN</th></tr></thead>
+        <tbody>
+          <tr><td><code>argocd-hub-cluster</code></td><td>the other team's cluster running open-source Argo CD</td></tr>
+          <tr><td><code>deploy-hub-cluster</code></td><td>our OpenShift cluster</td></tr>
+          <tr><td>API at the node IP, <code>172.18.0.x:6443</code></td><td><code>api.&lt;cluster&gt;.&lt;domain&gt;:6443</code>, the hostname on the custom certificate</td></tr>
+          <tr><td>the kind CA</td><td>the corporate root CA and intermediates</td></tr>
+          <tr><td>this GitHub repository</td><td>a BEN GitLab repository</td></tr>
+          <tr><td><code>docker.io/nginxinc/nginx-unprivileged</code></td><td>the same image mirrored to SRES</td></tr>
+          <tr><td>the runner as kind admin</td><td><code>oc login</code> as a cluster admin</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
