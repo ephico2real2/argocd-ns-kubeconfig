@@ -1,140 +1,168 @@
 #!/usr/bin/env bash
 # End-to-end test of RUNBOOK.md on two kind clusters.
 #
-#   argocd-hub : runs Argo CD (stands in for the external Argo CD)
-#   target     : stands in for the OpenShift cluster; namespaces app-team-a,
-#                app-team-b (managed) and other-ns (not managed)
+#   argocd-hub-cluster : runs Argo CD (stands in for the external Argo CD)
+#   deploy-hub-cluster : stands in for the OpenShift cluster; namespaces
+#                        app-team-a, app-team-b (managed) and other-ns (not managed)
 #
-# What it proves:
-#   - runbook steps 1-7, taken from RUNBOOK.md, work as written
-#   - Argo CD syncs into a managed namespace and cannot touch other-ns
-#   - the cluster Secret works with a CA file, a CA pulled from the API URL,
-#     and insecure mode; a wrong CA is rejected
+# Usage: run.sh [all|up|argocd|onboard|deploy|tls|diag|down]
+#   all      every stage in order, then delete the clusters (KEEP=1 keeps them)
+#   up       create both clusters from clusters/kind/*.yaml and the target namespaces
+#   argocd   install Argo CD in argocd-hub-cluster (respectRBAC=normal, repo credential)
+#   onboard  runbook steps 1-7, extracted from RUNBOOK.md, against deploy-hub-cluster
+#   deploy   register deploy-hub-cluster with Argo CD, deploy hello-world, check scoping
+#   tls      wrong CA is rejected; CA file, CA from URL and insecure Secrets all work
+#   diag     print Argo CD state and save the controller log
+#   down     delete both clusters
 #
-# Needs: docker (Docker Desktop, colima or a Linux daemon), kind, kubectl,
-#        python3, openssl, and internet access for images and the Argo CD manifest.
-# Env:   ARGOCD_VERSION (default stable), KEEP=1 to keep the clusters afterwards.
+# Needs: docker (Docker Desktop, colima or a Linux daemon), kind, kubectl, python3,
+#        openssl, git, and internet access for images and the Argo CD manifest.
+# Env:   ARGOCD_VERSION (default stable)
+#        APP_REPO / APP_REVISION: where Argo CD pulls apps/hello-world from
+#          (default: this repo's origin at the current commit; GITHUB_REPOSITORY / GITHUB_SHA in CI)
+#        GIT_TOKEN: read token for a private APP_REPO (CI: github.token; locally: $(gh auth token))
+#        KIND_NODE_IMAGE: optional node image for both clusters
+#        KEEP=1 with `all` keeps the clusters afterwards
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="$HERE/out"
-HUB=argocd-hub
-TARGET=target
+HUB=argocd-hub-cluster
+TARGET=deploy-hub-cluster
 HUB_CTX="kind-${HUB}"
 TGT_CTX="kind-${TARGET}"
 TEAM=team1
-CLUSTER_NAME=kind-target
+CLUSTER_NAME="$TARGET"
 PROJECT="${TEAM}-${CLUSTER_NAME}"
+APP=hello-world
+APP_PATH=apps/hello-world/base
 ARGOCD_VERSION="${ARGOCD_VERSION:-stable}"
 HARNESS_IMAGE="${HARNESS_IMAGE:-alpine:3.20}"
 CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.10.1}"
-APP_REPO="${APP_REPO:-https://github.com/argoproj/argocd-example-apps.git}"
 KEEP="${KEEP:-0}"
 
 log()  { echo; echo "=== $*"; }
 pass() { echo "PASS  $*" | tee -a "$OUT/report.txt"; }
-fail() { echo "FAIL  $*" | tee -a "$OUT/report.txt"; }
+fail() { echo "FAIL  $*" | tee -a "$OUT/report.txt"; FAILS=$((FAILS + 1)); }
 hub()  { kubectl --context "$HUB_CTX" "$@"; }
 tgt()  { kubectl --context "$TGT_CTX" "$@"; }
+FAILS=0
+mkdir -p "$OUT/steps" "$OUT/work"; touch "$OUT/report.txt"
 
-diagnostics() {
-  log "diagnostics"
-  hub -n argocd get applications -o wide || true
-  for a in guestbook forbidden-probe; do
-    echo "--- $a conditions"
-    hub -n argocd get application "$a" -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' 2>/dev/null || true
+default_repo() {
+  if [ -n "${GITHUB_REPOSITORY:-}" ]; then echo "https://github.com/${GITHUB_REPOSITORY}.git"; return; fi
+  local u; u="$(git -C "$ROOT" remote get-url origin)"
+  case "$u" in git@*) u="${u#git@}"; u="https://${u/://}";; esac   # git@github.com:o/r.git -> https://github.com/o/r.git
+  echo "$u"
+}
+APP_REPO="${APP_REPO:-$(default_repo)}"
+APP_REVISION="${APP_REVISION:-${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}}"
+
+target_api_url() {
+  local ip
+  ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "kind"}}{{.IPAddress}}{{end}}' "${TARGET}-control-plane")"
+  [ -n "$ip" ] || { echo "no address for ${TARGET}-control-plane on the kind network" >&2; return 1; }
+  echo "https://${ip}:6443"   # kind's API cert covers the node IP; on OpenShift always use the API hostname
+}
+
+wait_app() {   # app, jsonpath field, wanted value, seconds
+  local v=""
+  for _ in $(seq 1 $(( $4 / 5 ))); do
+    v="$(hub -n argocd get application "$1" -o jsonpath="{.status.$2.status}" 2>/dev/null)"
+    [ "$v" = "$3" ] && return 0
+    sleep 5
   done
-  hub -n argocd logs statefulset/argocd-application-controller --tail=80 > "$OUT/controller.log" 2>&1 || true
-  echo "(controller log tail saved to $OUT/controller.log)"
+  echo "  $1 $2: ${v:-none}"; return 1
+}
+wait_exists() {   # seconds, kubectl args...
+  local t=$1; shift
+  for _ in $(seq 1 $(( t / 5 ))); do tgt "$@" >/dev/null 2>&1 && return 0; sleep 5; done
+  return 1
 }
 
-cleanup() {
-  local rc=$?
-  [ $rc -ne 0 ] && diagnostics
-  if [ "$KEEP" != "1" ]; then
-    kind delete cluster --name "$HUB" >/dev/null 2>&1 || true
-    kind delete cluster --name "$TARGET" >/dev/null 2>&1 || true
+# ---------------------------------------------------------------------------
+stage_up() {
+  log "up: $HUB and $TARGET"
+  local c img=()
+  [ -n "${KIND_NODE_IMAGE:-}" ] && img=(--image "$KIND_NODE_IMAGE")
+  for c in "$HUB" "$TARGET"; do
+    if kind get clusters 2>/dev/null | grep -qx "$c"; then echo "$c already exists"
+    else kind create cluster --config "$ROOT/clusters/kind/${c}.yaml" "${img[@]}" --wait 180s; fi
+  done
+  for ns in app-team-a app-team-b other-ns; do
+    tgt create namespace "$ns" --dry-run=client -o yaml | tgt apply -f - >/dev/null
+  done
+  pass "kind clusters $HUB and $TARGET up; $TARGET has app-team-a, app-team-b, other-ns"
+}
+
+stage_argocd() {
+  log "argocd: Argo CD ${ARGOCD_VERSION} in $HUB"
+  hub create namespace argocd --dry-run=client -o yaml | hub apply -f - >/dev/null
+  hub -n argocd apply --server-side --force-conflicts \
+    -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml" >/dev/null
+  hub -n argocd patch configmap argocd-cm --type merge -p '{"data":{"resource.respectRBAC":"normal"}}' >/dev/null
+  if [ -n "${GIT_TOKEN:-}" ]; then
+    hub -n argocd create secret generic repo-hello-world \
+      --from-literal=type=git --from-literal=url="$APP_REPO" \
+      --from-literal=username=x-access-token --from-literal=password="$GIT_TOKEN" \
+      --dry-run=client -o yaml | hub apply -f - >/dev/null
+    hub -n argocd label secret repo-hello-world argocd.argoproj.io/secret-type=repository --overwrite >/dev/null
+    echo "repository credential added for $APP_REPO"
   else
-    echo "KEEP=1: clusters left running (kind delete cluster --name $HUB / $TARGET)"
+    echo "no GIT_TOKEN: $APP_REPO must be public"
   fi
-  echo
-  echo "=== report ($OUT/report.txt)"
-  cat "$OUT/report.txt" 2>/dev/null || true
-  exit $rc
+  hub -n argocd rollout restart statefulset/argocd-application-controller >/dev/null
+  local d
+  for d in argocd-server argocd-repo-server argocd-redis; do
+    hub -n argocd rollout status "deploy/$d" --timeout=300s
+  done
+  hub -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+  echo "Argo CD image: $(hub -n argocd get deploy argocd-server -o jsonpath='{.spec.template.spec.containers[0].image}')"
+  pass "Argo CD running in $HUB with resource.respectRBAC=normal"
 }
-trap cleanup EXIT
 
-for bin in docker kind kubectl python3 openssl; do
-  command -v "$bin" >/dev/null || { echo "missing: $bin" >&2; exit 1; }
-done
-rm -rf "$OUT"; mkdir -p "$OUT/steps" "$OUT/work"; : > "$OUT/report.txt"
+stage_onboard() {
+  log "onboard: runbook steps 1-7 from RUNBOOK.md against $TARGET"
+  local api_url code
+  api_url="$(target_api_url)"
+  echo "API_URL=$api_url"
+  code="$(hub run nettest-$$ --rm -i --restart=Never --quiet --image="$CURL_IMAGE" -- \
+          curl -sk -o /dev/null -w '%{http_code}' "$api_url/version" 2>/dev/null || true)"
+  if [[ "$code" =~ (200|401|403) ]]; then pass "$HUB pods reach the $TARGET API ($code)"
+  else fail "$HUB pods reach the $TARGET API (got '$code')"; return 1; fi
 
-# ---------------------------------------------------------------------------
-log "1/8 kind clusters"
-for c in "$HUB" "$TARGET"; do
-  kind get clusters 2>/dev/null | grep -qx "$c" || kind create cluster --name "$c" --wait 180s
-done
-pass "kind clusters $HUB and $TARGET up"
+  python3 "$HERE/extract-steps.py" "$ROOT/RUNBOOK.md" "$OUT/steps"
+  kind get kubeconfig --name "$TARGET" --internal > "$OUT/work/admin.kubeconfig"
+  docker exec "${TARGET}-control-plane" cat /etc/kubernetes/pki/ca.crt > "$OUT/work/kind-ca.crt"
+  cp "$HERE/oc-shim" "$OUT/work/oc"
+  cp "$HERE/in-container.sh" "$ROOT/make-argocd-kubeconfig.sh" "$OUT/work/"
+  chmod +x "$OUT/work/oc"
 
-# ---------------------------------------------------------------------------
-log "2/8 Argo CD ${ARGOCD_VERSION} in $HUB"
-hub create namespace argocd --dry-run=client -o yaml | hub apply -f - >/dev/null
-hub -n argocd apply --server-side --force-conflicts \
-  -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml" >/dev/null
-hub -n argocd patch configmap argocd-cm --type merge -p '{"data":{"resource.respectRBAC":"normal"}}' >/dev/null
-hub -n argocd rollout restart statefulset/argocd-application-controller >/dev/null
-for d in argocd-server argocd-repo-server argocd-redis; do
-  hub -n argocd rollout status "deploy/$d" --timeout=300s
-done
-hub -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
-pass "Argo CD running with resource.respectRBAC=normal"
+  set +e
+  docker run --rm --network kind -v "$OUT:/out" \
+    -e API_URL="$api_url" -e TEAM="$TEAM" -e CLUSTER_NAME="$CLUSTER_NAME" \
+    -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+    --entrypoint sh "$HARNESS_IMAGE" -c '
+      set -e
+      apk add --no-cache bash openssl curl coreutils >/dev/null
+      arch=$(uname -m); case $arch in x86_64) arch=amd64;; aarch64) arch=arm64;; esac
+      ver=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+      curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${ver}/bin/linux/${arch}/kubectl"
+      chmod +x /usr/local/bin/kubectl
+      exec bash /out/work/in-container.sh' 2>&1 | tee "$OUT/harness.log"
+  local rc=${PIPESTATUS[0]}
+  set -e
+  cat "$OUT/harness-results.txt" >> "$OUT/report.txt" 2>/dev/null || true
+  [ "$rc" -eq 0 ] || { fail "runbook steps (see $OUT/harness.log)"; return 1; }
+}
 
-# ---------------------------------------------------------------------------
-log "3/8 target namespaces and network path"
-for ns in app-team-a app-team-b other-ns; do
-  tgt create namespace "$ns" --dry-run=client -o yaml | tgt apply -f - >/dev/null
-done
-TARGET_IP="$(docker inspect -f '{{with index .NetworkSettings.Networks "kind"}}{{.IPAddress}}{{end}}' "${TARGET}-control-plane")"
-[ -n "$TARGET_IP" ] || { fail "target control-plane IP on the kind network"; exit 1; }
-# kind's API cert covers the node IP; the runbook's hostname rule is for OpenShift.
-API_URL="https://${TARGET_IP}:6443"
-echo "API_URL=$API_URL"
-code="$(hub run nettest-$$ --rm -i --restart=Never --quiet --image="$CURL_IMAGE" -- \
-        curl -sk -o /dev/null -w '%{http_code}' "$API_URL/version" 2>/dev/null || true)"
-if [[ "$code" =~ (200|401|403) ]]; then pass "hub pods reach the target API ($code)"
-else fail "hub pods reach the target API (got '$code')"; exit 1; fi
-
-# ---------------------------------------------------------------------------
-log "4/8 runbook steps 1-7 from RUNBOOK.md"
-python3 "$HERE/extract-steps.py" "$ROOT/RUNBOOK.md" "$OUT/steps"
-kind get kubeconfig --name "$TARGET" --internal > "$OUT/work/admin.kubeconfig"
-docker exec "${TARGET}-control-plane" cat /etc/kubernetes/pki/ca.crt > "$OUT/work/kind-ca.crt"
-cp "$HERE/oc-shim" "$OUT/work/oc"
-cp "$HERE/in-container.sh" "$ROOT/make-argocd-kubeconfig.sh" "$OUT/work/"
-chmod +x "$OUT/work/oc"
-
-set +e
-docker run --rm --network kind -v "$OUT:/out" \
-  -e API_URL="$API_URL" -e TEAM="$TEAM" -e CLUSTER_NAME="$CLUSTER_NAME" \
-  -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-  --entrypoint sh "$HARNESS_IMAGE" -c '
-    set -e
-    apk add --no-cache bash openssl curl coreutils >/dev/null
-    arch=$(uname -m); case $arch in x86_64) arch=amd64;; aarch64) arch=arm64;; esac
-    ver=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
-    curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${ver}/bin/linux/${arch}/kubectl"
-    chmod +x /usr/local/bin/kubectl
-    exec bash /out/work/in-container.sh' 2>&1 | tee "$OUT/harness.log"
-harness_rc=${PIPESTATUS[0]}
-set -e
-cat "$OUT/harness-results.txt" >> "$OUT/report.txt" 2>/dev/null || true
-[ "$harness_rc" -eq 0 ] || { fail "runbook steps (see $OUT/harness.log)"; exit 1; }
-
-# ---------------------------------------------------------------------------
-log "5/8 register the target with Argo CD (CA file) and deploy"
-hub apply -f "$OUT/work/secret-cafile.yaml" >/dev/null
-cat <<EOF | hub apply -f - >/dev/null
+stage_deploy() {
+  log "deploy: register $TARGET with Argo CD and deploy $APP"
+  local api_url; api_url="$(target_api_url)"
+  echo "app source: $APP_REPO @ ${APP_REVISION:0:12} ($APP_PATH)"
+  hub apply -f "$OUT/work/secret-cafile.yaml" >/dev/null
+  cat <<EOF | hub apply -f - >/dev/null
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -144,25 +172,25 @@ spec:
   sourceRepos:
   - ${APP_REPO}
   destinations:
-  - server: ${API_URL}
+  - server: ${api_url}
     namespace: app-team-a
-  - server: ${API_URL}
+  - server: ${api_url}
     namespace: app-team-b
   clusterResourceWhitelist: []
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: guestbook
+  name: ${APP}
   namespace: argocd
 spec:
   project: ${PROJECT}
   source:
     repoURL: ${APP_REPO}
-    path: guestbook
-    targetRevision: HEAD
+    path: ${APP_PATH}
+    targetRevision: ${APP_REVISION}
   destination:
-    server: ${API_URL}
+    server: ${api_url}
     namespace: app-team-a
   syncPolicy:
     automated: {prune: true, selfHeal: true}
@@ -178,75 +206,116 @@ spec:
   project: default
   source:
     repoURL: ${APP_REPO}
-    path: guestbook
-    targetRevision: HEAD
+    path: ${APP_PATH}
+    targetRevision: ${APP_REVISION}
   destination:
-    server: ${API_URL}
+    server: ${api_url}
     namespace: other-ns
   syncPolicy:
     automated: {prune: true, selfHeal: true}
 EOF
 
-wait_synced() {   # app, seconds
-  local s=""
-  for _ in $(seq 1 $(( $2 / 5 ))); do
-    s="$(hub -n argocd get application "$1" -o jsonpath='{.status.sync.status}' 2>/dev/null)"
-    [ "$s" = "Synced" ] && return 0
-    sleep 5
-  done
-  echo "  $1 sync status: ${s:-none}"; return 1
+  if wait_app "$APP" sync Synced 300; then pass "$APP synced into app-team-a"
+  else fail "$APP synced into app-team-a"; return 1; fi
+  if wait_app "$APP" health Healthy 240; then pass "$APP Healthy (Deployment rolled out under runAsNonRoot, all capabilities dropped)"
+  else fail "$APP Healthy"; fi
+
+  local body
+  body="$(tgt run hello-curl-$$ --rm -i --restart=Never --quiet --image="$CURL_IMAGE" -- \
+          curl -s -m 10 "http://${APP}.app-team-a.svc:8080/" 2>/dev/null || true)"
+  if echo "$body" | grep -q 'Hello, world from Argo CD'; then pass "$APP answers on its Service: \"$(echo "$body" | tr -d '\r\n')\""
+  else fail "$APP answers on its Service (got '${body}')"; fi
+
+  sleep 30
+  local fs left
+  fs="$(hub -n argocd get application forbidden-probe -o jsonpath='{.status.sync.status}' 2>/dev/null)"
+  left="$(tgt -n other-ns get deploy,svc,cm -l app.kubernetes.io/name=hello-world -o name 2>/dev/null)"
+  if [ "$fs" != "Synced" ] && [ -z "$left" ]; then
+    pass "forbidden-probe cannot deploy to other-ns (sync status: ${fs:-none}, nothing created)"
+  else fail "forbidden-probe reached other-ns (status $fs, objects: $left)"; fi
+  hub -n argocd get application forbidden-probe \
+    -o jsonpath='{range .status.conditions[*]}  condition {.type}: {.message}{"\n"}{end}' 2>/dev/null || true
 }
-wait_exists() {   # seconds, kubectl args...
-  local t=$1; shift
-  for _ in $(seq 1 $(( t / 5 ))); do tgt "$@" >/dev/null 2>&1 && return 0; sleep 5; done
-  return 1
-}
 
-if wait_synced guestbook 300 && tgt -n app-team-a get deploy/guestbook-ui svc/guestbook-ui >/dev/null; then
-  pass "guestbook synced into app-team-a (Deployment + Service on target)"
-else fail "guestbook synced into app-team-a"; exit 1; fi
-echo "  guestbook health: $(hub -n argocd get application guestbook -o jsonpath='{.status.health.status}')"
-
-sleep 45
-fs="$(hub -n argocd get application forbidden-probe -o jsonpath='{.status.sync.status}' 2>/dev/null)"
-left="$(tgt -n other-ns get deploy,svc -o name 2>/dev/null)"
-if [ "$fs" != "Synced" ] && [ -z "$left" ]; then
-  pass "forbidden-probe cannot deploy to other-ns (sync status: ${fs:-none}, nothing created)"
-else fail "forbidden-probe reached other-ns (status $fs, objects: $left)"; fi
-hub -n argocd get application forbidden-probe \
-  -o jsonpath='{range .status.conditions[*]}  condition {.type}: {.message}{"\n"}{end}' 2>/dev/null || true
-
-# ---------------------------------------------------------------------------
 # For each credential variant: swap the cluster Secret, delete the Service on
 # the target, and check that Argo CD (selfHeal) recreates it through the new
 # connection. A wrong CA must NOT be able to heal it.
 heal_check() {   # label, expect(heal|noheal)
   sleep 15   # let Argo CD drop the cluster cache built with the previous Secret
-  tgt -n app-team-a delete svc guestbook-ui --ignore-not-found --wait=true >/dev/null
-  hub -n argocd annotate application guestbook argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+  tgt -n app-team-a delete svc "$APP" --ignore-not-found --wait=true >/dev/null
+  hub -n argocd annotate application "$APP" argocd.argoproj.io/refresh=hard --overwrite >/dev/null
   if [ "$2" = heal ]; then
-    if wait_exists 180 -n app-team-a get svc guestbook-ui; then pass "$1: Argo CD healed the deleted Service"
+    if wait_exists 180 -n app-team-a get svc "$APP"; then pass "$1: Argo CD healed the deleted Service"
     else fail "$1: Argo CD healed the deleted Service"; fi
   else
     sleep 60
-    if tgt -n app-team-a get svc guestbook-ui >/dev/null 2>&1; then fail "$1: Service was healed (TLS not enforced?)"
+    if tgt -n app-team-a get svc "$APP" >/dev/null 2>&1; then fail "$1: Service was healed (TLS not enforced?)"
     else pass "$1: Argo CD could not reach the cluster, as expected"; fi
   fi
 }
 
-log "6/8 wrong CA is rejected"
-BOGUS="$(openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -days 1 -subj /CN=bogus-ca 2>/dev/null | base64 | tr -d '\n')"
-sed -E "s|\"caData\": \"[^\"]+\"|\"caData\": \"${BOGUS}\"|" "$OUT/work/secret-cafile.yaml" > "$OUT/work/secret-wrongca.yaml"
-hub apply -f "$OUT/work/secret-wrongca.yaml" >/dev/null
-heal_check "wrong CA" noheal
+stage_tls() {
+  log "tls: wrong CA rejected, then each Secret variant"
+  local bogus v
+  bogus="$(openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -days 1 -subj /CN=bogus-ca 2>/dev/null | base64 | tr -d '\n')"
+  sed -E "s|\"caData\": \"[^\"]+\"|\"caData\": \"${bogus}\"|" "$OUT/work/secret-cafile.yaml" > "$OUT/work/secret-wrongca.yaml"
+  hub apply -f "$OUT/work/secret-wrongca.yaml" >/dev/null
+  heal_check "wrong CA" noheal
+  for v in cafile insecure server; do
+    hub apply -f "$OUT/work/secret-${v}.yaml" >/dev/null
+    heal_check "Secret variant '${v}'" heal
+  done
+}
 
-log "7/8 credential variants"
-for v in cafile insecure server; do
-  hub apply -f "$OUT/work/secret-${v}.yaml" >/dev/null
-  heal_check "Secret variant '${v}'" heal
+stage_diag() {
+  log "diagnostics"
+  hub -n argocd get applications -o wide || true
+  local a
+  for a in "$APP" forbidden-probe; do
+    echo "--- $a conditions"
+    hub -n argocd get application "$a" \
+      -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' 2>/dev/null || true
+  done
+  tgt -n app-team-a get deploy,pods,svc -o wide 2>/dev/null || true
+  hub -n argocd logs statefulset/argocd-application-controller --tail=120 > "$OUT/controller.log" 2>&1 || true
+  echo "(controller log tail saved to $OUT/controller.log)"
+}
+
+stage_down() {
+  kind delete cluster --name "$HUB" >/dev/null 2>&1 || true
+  kind delete cluster --name "$TARGET" >/dev/null 2>&1 || true
+  echo "deleted $HUB and $TARGET"
+}
+
+finish() {   # exit status of a stage: non-zero if it recorded a FAIL
+  [ "$FAILS" -eq 0 ] || { echo "$FAILS check(s) failed in this stage"; exit 1; }
+}
+
+for bin in docker kind kubectl python3 openssl git; do
+  command -v "$bin" >/dev/null || { echo "missing: $bin" >&2; exit 1; }
 done
 
-# ---------------------------------------------------------------------------
-log "8/8 result"
-if grep -q '^FAIL' "$OUT/report.txt"; then echo "SOME CHECKS FAILED"; exit 1; fi
-echo "ALL CHECKS PASSED"
+case "${1:-all}" in
+  up)      stage_up; finish ;;
+  argocd)  stage_argocd; finish ;;
+  onboard) stage_onboard; finish ;;
+  deploy)  stage_deploy; finish ;;
+  tls)     stage_tls; finish ;;
+  diag)    stage_diag ;;
+  down)    stage_down ;;
+  all)
+    : > "$OUT/report.txt"
+    on_exit() {
+      local rc=$?
+      [ $rc -ne 0 ] && stage_diag
+      if [ "$KEEP" = "1" ]; then echo "KEEP=1: clusters left running (test/kind/run.sh down)"; else stage_down; fi
+      echo; echo "=== report ($OUT/report.txt)"; cat "$OUT/report.txt"
+      exit $rc
+    }
+    trap on_exit EXIT
+    stage_up; stage_argocd; stage_onboard; stage_deploy; stage_tls
+    if [ "$FAILS" -gt 0 ] || grep -q '^FAIL' "$OUT/report.txt"; then echo "SOME CHECKS FAILED"; exit 1; fi
+    echo "ALL CHECKS PASSED"
+    ;;
+  *) sed -n '2,25p' "$0"; exit 2 ;;
+esac

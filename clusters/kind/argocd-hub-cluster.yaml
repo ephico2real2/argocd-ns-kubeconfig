@@ -1,0 +1,11 @@
+# clusters/kind/argocd-hub-cluster.yaml — runs Argo CD, standing in for the external Argo CD.
+# One node: a single-node kind cluster leaves the control plane untainted, so Argo CD schedules there.
+# Pod and Service CIDRs do not overlap deploy-hub-cluster's, the same rule as the cilium lab's poc1/poc2.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: argocd-hub-cluster
+networking:
+  podSubnet: "10.30.0.0/16"
+  serviceSubnet: "10.31.0.0/16"
+nodes:
+  - role: control-plane
