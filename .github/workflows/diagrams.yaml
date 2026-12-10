@@ -35,7 +35,10 @@ jobs:
           python -m pip install "diagram-kit @ git+https://github.com/ephico2real2/diagram-kit@v0.2.6"
           python -m playwright install --with-deps chromium
       - name: Render two-cluster-reference
-        run: diagram-render docs/diagrams/two-cluster-reference/source.html docs/diagrams/two-cluster-reference setup,runtime
+        run: |
+          diagram-render docs/diagrams/two-cluster-reference/source.html docs/diagrams/two-cluster-reference setup,runtime
+          # v0.2.6 also writes a .dark.png copy; figures are light only, so it is not kept.
+          find docs/diagrams -name '*.dark.png' -delete
       - uses: actions/upload-artifact@v4
         with:
           name: diagrams-png
