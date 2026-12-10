@@ -65,8 +65,10 @@ oc login https://api.<cluster>.<domain>:6443        # the OpenShift cluster, as 
   --ca-file ./ca.pem
 ```
 
-`--destination` is the namespace Argo CD runs in on the second cluster; the cluster Secret is written for that
-namespace. Use the name the Argo CD team gives you: the script refuses to run without it rather than guess `argocd`.
+`--destination` is the namespace Argo CD runs in on the second cluster. It is used in one place only: the
+`metadata.namespace` of the cluster Secret, the object Argo CD reads to connect to the remote cluster. The kubeconfig
+does not use it (its context namespace is the first namespace from `--namespaces`, a default for `oc` commands). Use
+the name the Argo CD team gives you: the script refuses to run without it rather than guess `argocd`.
 
 The script writes two files, both mode 600, both holding a token that never expires:
 
@@ -156,7 +158,7 @@ their own, both in `manual-runbook.md` under **Argo CD side**:
 |---|---|---|
 | `-t`, `--team NAME` | required | team name; the ServiceAccount becomes `<team>-argocd-manager` (lowercase, digits, `-`) |
 | `-n`, `--namespaces LIST` | required | comma-separated namespaces Argo CD may manage |
-| `-d`, `--destination NS` | required | the namespace Argo CD runs in, on the second cluster: where the cluster Secret goes (`--argocd-namespace` still works) |
+| `-d`, `--destination NS` | required | the namespace Argo CD runs in, on the second cluster: the cluster Secret's `metadata.namespace`, and nothing else (`--argocd-namespace` still works) |
 | `-s`, `--server URL` | current context | the API URL |
 | `--ca-from-server` | yes | pull the CA chain from the API URL |
 | `--ca-file FILE` | | use this PEM file (root + intermediates) |

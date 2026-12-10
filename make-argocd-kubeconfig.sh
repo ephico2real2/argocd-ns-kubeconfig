@@ -51,8 +51,9 @@ the cluster where Argo CD runs.
 Required:
   -t, --team NAME          Team name; ServiceAccount becomes <team>-argocd-manager
   -n, --namespaces LIST    Comma-separated namespaces Argo CD may manage
-  -d, --destination NS     Namespace Argo CD runs in, on the Argo CD cluster
-                           (often argocd); the cluster Secret is written for it
+  -d, --destination NS     Namespace Argo CD runs in, on the Argo CD cluster (often
+                           argocd): the cluster Secret's namespace; the kubeconfig
+                           does not use it
 
 CA (pick one; default --ca-from-server):
       --ca-from-server     Pull the CA chain from the API URL itself (openssl s_client)
