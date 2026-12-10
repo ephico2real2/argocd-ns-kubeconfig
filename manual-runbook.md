@@ -18,30 +18,27 @@ The external open-source Argo CD manages this OpenShift cluster as a plain Kuber
 | Argo CD registration | Declarative cluster Secret with `namespaces` set and `clusterResources: "false"` | Argo CD only watches and syncs the listed namespaces |
 | Argo CD watch behaviour | `resource.respectRBAC: normal` in `argocd-cm` | Argo CD skips resource types the token cannot list, instead of failing the cluster sync |
 
-Follow **Procedure** below: every file is created inline with `cat <<EOF`. Steps 1–7 also run in one go with `./make-argocd-kubeconfig.sh -t <team> -n ns1,ns2` (see [README.md](README.md)).
+Follow **Procedure** below: every file is created inline with `cat <<EOF`. Steps 1–7 also run in one go with `./make-argocd-kubeconfig.sh -t <team> -n ns1,ns2 -d <argocd-namespace>` (see [README.md](README.md)).
 
 ## How it works
 
-```mermaid
-flowchart LR
-  git["BEN GitLab<br/>manifest repos"]
-  subgraph argo["Argo CD cluster (external)"]
-    repo["repo-server<br/>renders Git manifests"]
-    ctrl["controller + server<br/>sync, watch, live view<br/>one watch per namespace"]
-    sec["Cluster Secret<br/>bearerToken, caData<br/>namespaces: a, b<br/>clusterResources: false"]
-  end
-  subgraph ocp["OpenShift cluster"]
-    api["API server :6443<br/>custom cert, corporate CA<br/>token = kube-system/&lt;team&gt;-argocd-manager"]
-    nsa["app-team-a<br/>admin"]
-    nsb["app-team-b<br/>admin"]
-    deny["Everything else<br/>other namespaces: forbidden<br/>cluster scope: forbidden"]
-  end
-  git --> repo --> ctrl
-  sec --> ctrl
-  ctrl -- "TLS + token" --> api
-  api --> nsa
-  api --> nsb
-  api -. "403" .-> deny
+<!-- markdownlint-disable MD033 -->
+<img src="docs/diagrams/runbook-architecture/architecture.light.png" alt="Argo CD's repo-server renders manifests from BEN GitLab. The application controller reads the cluster Secret and argocd-cm, then calls the OpenShift API on port 6443 with the bearer token and checks the API's custom certificate against caData. The API authenticates the token as kube-system/team-argocd-manager, which has admin only in app-team-a and app-team-b; every other namespace and all cluster-scoped kinds are refused with 403.">
+<!-- markdownlint-enable MD033 -->
+
+*Argo CD never runs on OpenShift: OpenShift sees one ServiceAccount calling its API. The cluster Secret and the RoleBindings must name the same namespaces.*
+
+```text
+GIT              ARGO CD CLUSTER (external)                    OUR OPENSHIFT CLUSTER
+BEN GitLab  -->  argocd-repo-server                            kube-system: SA <team>-argocd-manager
+                   | rendered manifests                          ^ authenticates as
+                   v                                             |
+                 application controller + server  -- HTTPS, token / TLS, caData -->  API server :6443
+                   ^ credentials        ^ watch rules            | create, patch          | 403
+                 cluster Secret (step 7) argocd-cm               v                        v
+                 namespaces: a,b         respectRBAC: normal     app-team-a, app-team-b   everything else
+                 no cluster scope                                RoleBinding -> admin     other namespaces,
+                                                                                          cluster scope
 ```
 
 The repo-server renders manifests from BEN GitLab. The controller and server read the cluster Secret, call `api.<cluster>.<domain>:6443` with the bearer token, and verify the custom certificate against `caData`. OpenShift maps the token to `system:serviceaccount:kube-system:<team>-argocd-manager`; RBAC allows `admin` only where a RoleBinding exists, and everything else returns 403.
@@ -508,6 +505,23 @@ Day-two work is mostly adding namespaces and replacing the token. Neither needs 
 | Cluster shows a sync or cache error for a resource type | `respectRBAC` not set, or the type is cluster-scoped | Confirm `resource.respectRBAC` in `argocd-cm` |
 | Pods rejected, or crash on file permissions | Image needs root or a fixed UID under `restricted-v2` | `oc -n <ns> get pod <pod> -o jsonpath='{.metadata.annotations.openshift\.io/scc}'`; fix the image or request an SCC |
 | Dial timeout | Firewall or DNS on the BEN | From an Argo CD pod: `curl -k https://api.<cluster>.<domain>:6443/version` |
+
+## Diagram sources
+
+The figure in "How it works" is drawn on `docs/diagrams/runbook-architecture/source.html` with
+[diagram-kit](https://github.com/ephico2real2/diagram-kit) v0.2.6. `.github/workflows/diagrams.yaml` checks the page,
+renders `architecture.light.png` beside it, and rebuilds `manual-runbook.html` with the PNG inside, on every push to
+`main` that changes them. To render it yourself:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install "diagram-kit @ git+https://github.com/ephico2real2/diagram-kit@v0.2.6"
+.venv/bin/playwright install chromium
+.venv/bin/diagram-render docs/diagrams/runbook-architecture/source.html docs/diagrams/runbook-architecture architecture
+tools/build-manual-runbook-html.sh
+```
+
+The page, the PNG, the text version above and `manual-runbook.html` change together, in one commit.
 
 ## Sources
 

@@ -1,6 +1,7 @@
 # Diagram pages (docs/diagrams/<slug>/source.html) are checked by diagram-kit's own job, and rendered to the PNGs the
-# documents embed. On main the render job commits changed PNGs beside the page (a push made with the workflow's own
-# token starts no new run); on any other ref they come back as an artifact. Look at the PNGs after each render.
+# documents embed, then rebuilds manual-runbook.html around its figure. On main the render job commits the changed
+# PNGs and page as ephico2real2 (a push made with the workflow's own token starts no new run); on any other ref they
+# come back as an artifact. Look at the PNGs after each render.
 name: diagrams
 
 on:
@@ -8,6 +9,9 @@ on:
   push:
     paths:
       - docs/diagrams/**
+      - manual-runbook.md
+      - tools/build-manual-runbook-html.sh
+      - tools/manual-runbook-head.html
       - .github/workflows/diagrams.yaml
 
 permissions:
@@ -34,20 +38,27 @@ jobs:
         run: |
           python -m pip install "diagram-kit @ git+https://github.com/ephico2real2/diagram-kit@v0.2.6"
           python -m playwright install --with-deps chromium
-      - name: Render two-cluster-reference
+      - name: Render the diagram pages
         run: |
           diagram-render docs/diagrams/two-cluster-reference/source.html docs/diagrams/two-cluster-reference setup,runtime
+          diagram-render docs/diagrams/runbook-architecture/source.html docs/diagrams/runbook-architecture architecture
           # v0.2.6 also writes a .dark.png copy; figures are light only, so it is not kept.
           find docs/diagrams -name '*.dark.png' -delete
+      - name: Rebuild manual-runbook.html around its figure
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pandoc
+          tools/build-manual-runbook-html.sh
       - uses: actions/upload-artifact@v4
         with:
           name: diagrams-png
-          path: docs/diagrams/**/*.light.png
-      - name: Commit the PNGs on main
+          path: |
+            docs/diagrams/**/*.light.png
+            manual-runbook.html
+      - name: Commit the PNGs and page on main
         if: github.ref == 'refs/heads/main'
         run: |
-          git add docs/diagrams
-          if git diff --cached --quiet; then echo "PNGs unchanged"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          git add docs/diagrams manual-runbook.html
+          if git diff --cached --quiet; then echo "PNGs and page unchanged"; exit 0; fi
+          git -c user.name="ephico2real2" -c user.email="123043136+ephico2real2@users.noreply.github.com" \
             commit -m "Render diagrams for ${GITHUB_SHA::7}"
           git push origin HEAD:main

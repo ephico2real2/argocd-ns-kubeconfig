@@ -1,0 +1,146 @@
+<!-- SPDX-License-Identifier: MIT-0. Started from the diagram-kit template, https://github.com/ephico2real2/diagram-kit -->
+<title>Namespace-Scoped Argo CD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --ground: #f5f6f8; --surface: #ffffff; --ink: #18212c; --muted: #58636f; --rule: #d7dce3;
+  --host: #a55a0b; --host-wash: #fbf1e4; --remote: #0e6f68; --remote-wash: #e3f3f1;
+  --gap: #b3261e; --gap-wash: #fbe9e7; --none: #5f6a77; --none-wash: #eef0f3;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--ground); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; margin: 0; }
+.page { max-width: 1060px; margin: 0 auto; padding-inline: 16px; padding-block: 40px 72px; display: grid; gap: 44px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0 0 6px; font-weight: 600; text-wrap: balance; }
+p { margin: 0; max-width: 72ch; }
+.lede { font-size: 17px; max-width: 70ch; }
+.muted { color: var(--muted); }
+code { font-family: var(--font-mono); font-size: .9em; }
+section { display: grid; gap: 14px; }
+figure { margin: 0; display: grid; gap: 10px; }
+.fig-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; }
+.fig-scroll svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 80ch; }
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+th { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--ground); }
+tr:last-child td { border-bottom: 0; }
+a { color: var(--remote); }
+:focus-visible { outline: 2px solid var(--remote); outline-offset: 2px; }
+</style>
+
+
+<div class="page">
+  <header>
+    <div class="eyebrow">argocd-ns-kubeconfig · manual runbook · 2026-12-10</div>
+    <h1>An external Argo CD acts only in the namespaces bound to its token</h1>
+    <p class="lede">Argo CD runs on another cluster and reaches our OpenShift API with one ServiceAccount token,
+      <code>kube-system/&lt;team&gt;-argocd-manager</code>. The token has <code>admin</code> only where a RoleBinding
+      grants it, and Argo CD watches only the namespaces its cluster Secret lists. Drawn from
+      <code>manual-runbook.md</code> and <code>make-argocd-kubeconfig.sh</code>.</p>
+  </header>
+
+  <section>
+    <h2>How the runbook's objects connect the two clusters</h2>
+    <figure>
+      <div class="fig-scroll">
+        <svg viewBox="0 0 1000 556" role="img" aria-label="Argo CD's repo-server renders manifests from BEN GitLab. The application controller reads the cluster Secret and argocd-cm, then calls the OpenShift API on port 6443 with the bearer token and checks the API's custom certificate against caData. The API authenticates the token as kube-system/team-argocd-manager, which has admin only in app-team-a and app-team-b; every other namespace and all cluster-scoped kinds are refused with 403.">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+          <g font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600">
+            <rect x="20" y="14" width="220" height="30" rx="6" fill="var(--none-wash)" stroke="var(--none)"/>
+            <text x="130" y="34" text-anchor="middle" fill="var(--none)">GIT · BEN GITLAB</text>
+            <rect x="270" y="14" width="310" height="30" rx="6" fill="var(--host-wash)" stroke="var(--host)"/>
+            <text x="425" y="34" text-anchor="middle" fill="var(--host)">ARGO CD CLUSTER · EXTERNAL</text>
+            <rect x="655" y="14" width="330" height="30" rx="6" fill="var(--remote-wash)" stroke="var(--remote)"/>
+            <text x="820" y="34" text-anchor="middle" fill="var(--remote)">OUR OPENSHIFT CLUSTER</text>
+          </g>
+          <line x1="255" y1="14" x2="255" y2="490" stroke="var(--rule)" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <line x1="617" y1="14" x2="617" y2="490" stroke="var(--rule)" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <g fill="none" stroke-width="1.2">
+            <line x1="230" y1="95" x2="283" y2="95" stroke="currentColor" marker-end="url(#ah)"/>
+            <line x1="420" y1="126" x2="420" y2="162" stroke="currentColor" marker-end="url(#ah)"/>
+            <line x1="565" y1="195" x2="668" y2="195" stroke="currentColor" marker-end="url(#ah)"/>
+            <line x1="810" y1="226" x2="810" y2="260" stroke="currentColor" marker-end="url(#ah)"/>
+            <path d="M950,210 H968 V453 H952" stroke="var(--gap)" marker-end="url(#ah)"/>
+            <line x1="420" y1="262" x2="420" y2="228" stroke="var(--muted)" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+            <path d="M565,373 H580 V215 H567" stroke="var(--muted)" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+            <line x1="810" y1="164" x2="810" y2="128" stroke="var(--muted)" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+          </g>
+          <g font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor">
+            <rect x="30" y="64" width="200" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="44" y="86" font-weight="600">BEN GitLab</text>
+            <text x="44" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">manifest repositories</text>
+            <text x="44" y="119" fill="var(--muted)">outside both clusters</text>
+
+            <rect x="285" y="64" width="280" height="62" rx="8" fill="var(--host-wash)" stroke="var(--host)" stroke-width="1.5"/>
+            <text x="299" y="86" font-weight="600" fill="var(--host)">argocd-repo-server</text>
+            <text x="299" y="103">clones Git, renders the manifests</text>
+            <text x="299" y="119" fill="var(--muted)">read-only Git credentials</text>
+
+            <rect x="285" y="164" width="280" height="62" rx="8" fill="var(--host-wash)" stroke="var(--host)" stroke-width="1.5"/>
+            <text x="299" y="186" font-weight="600" fill="var(--host)">application controller + server</text>
+            <text x="299" y="203">sync, watch, live view</text>
+            <text x="299" y="219" fill="var(--muted)">one watch per listed namespace</text>
+
+            <rect x="285" y="264" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="299" y="286" font-weight="600">cluster Secret (step 7)</text>
+            <text x="299" y="303" font-family="IBM Plex Mono, monospace" font-size="11.5">namespaces: app-team-a,app-team-b</text>
+            <text x="299" y="319" fill="var(--muted)">token, caData, no cluster scope</text>
+
+            <rect x="285" y="342" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="299" y="364" font-weight="600">argocd-cm</text>
+            <text x="299" y="381" font-family="IBM Plex Mono, monospace" font-size="11.5">resource.respectRBAC: normal</text>
+            <text x="299" y="397" fill="var(--muted)">skips kinds the token cannot list</text>
+
+            <rect x="670" y="64" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="684" y="86" font-weight="600">namespace kube-system</text>
+            <text x="684" y="103" font-family="IBM Plex Mono, monospace" font-size="11.5">SA &lt;team&gt;-argocd-manager</text>
+            <text x="684" y="119" fill="var(--muted)">token Secret: no expiry, revocable</text>
+
+            <rect x="670" y="164" width="280" height="62" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="684" y="186" font-weight="600">API server :6443</text>
+            <text x="684" y="203">custom cert, signed by our CA</text>
+            <text x="684" y="219" fill="var(--muted)">RBAC: admin only where bound</text>
+
+            <rect x="670" y="262" width="280" height="62" rx="8" fill="var(--remote-wash)" stroke="var(--remote)" stroke-width="1.5"/>
+            <text x="684" y="284" font-weight="600" fill="var(--remote)">app-team-a · RoleBinding → admin</text>
+            <text x="684" y="301">Argo CD creates and syncs here</text>
+            <text x="684" y="317" fill="var(--muted)">listed in the cluster Secret</text>
+
+            <rect x="670" y="342" width="280" height="62" rx="8" fill="var(--remote-wash)" stroke="var(--remote)" stroke-width="1.5"/>
+            <text x="684" y="364" font-weight="600" fill="var(--remote)">app-team-b · RoleBinding → admin</text>
+            <text x="684" y="381">same rights as app-team-a</text>
+            <text x="684" y="397" fill="var(--muted)">one RoleBinding per namespace</text>
+
+            <rect x="670" y="422" width="280" height="62" rx="8" fill="var(--gap-wash)" stroke="var(--gap)" stroke-width="1.5"/>
+            <text x="684" y="444" font-weight="600" fill="var(--gap)">everything else · forbidden</text>
+            <text x="684" y="461">other namespaces, cluster scope</text>
+            <text x="684" y="477" fill="var(--gap)">to add a namespace: steps 3 and 7</text>
+
+            <text x="428" y="148" fill="var(--muted)" font-size="11.5">rendered manifests</text>
+            <text x="428" y="250" fill="var(--muted)" font-size="11.5">credentials</text>
+            <text x="586" y="300" fill="var(--muted)" font-size="11.5">watch</text>
+            <text x="586" y="314" fill="var(--muted)" font-size="11.5">rules</text>
+            <text x="623" y="187" text-anchor="middle" fill="var(--muted)" font-size="11.5">HTTPS, token</text>
+            <text x="623" y="211" text-anchor="middle" fill="var(--muted)" font-size="11.5">TLS, caData</text>
+            <text x="818" y="150" fill="var(--muted)" font-size="11.5">authenticates as</text>
+            <text x="818" y="248" fill="var(--muted)" font-size="11.5">create, patch</text>
+            <text x="973" y="340" fill="var(--gap)" font-size="11.5" font-weight="600">403</text>
+            <text x="30" y="520" fill="var(--muted)">One token, checked against our CA, works only where a RoleBinding and the namespaces list agree.</text>
+            <text x="30" y="540">Solid = traffic or a call.  Dashed grey = a relationship, not traffic.  <tspan fill="var(--gap)" font-weight="600">Red</tspan> = refused (403).</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>Argo CD never runs on OpenShift: OpenShift sees one ServiceAccount calling its API. The cluster Secret
+        and the RoleBindings must name the same namespaces; a namespace in one and not the other is either not watched or
+        refused. Built by steps 1–7 of the runbook, or by make-argocd-kubeconfig.sh.</figcaption>
+    </figure>
+  </section>
+</div>
