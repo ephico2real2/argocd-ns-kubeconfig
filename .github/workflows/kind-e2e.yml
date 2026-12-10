@@ -1,0 +1,43 @@
+name: kind e2e (external Argo CD, namespace-scoped)
+
+on:
+  workflow_dispatch:
+    inputs:
+      argocd_version:
+        description: "Argo CD version (git ref of argoproj/argo-cd, e.g. stable or v3.1.0)"
+        default: stable
+  push:
+    paths:
+      - RUNBOOK.md
+      - make-argocd-kubeconfig.sh
+      - test/kind/**
+      - .github/workflows/kind-e2e.yml
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Run runbook on two kind clusters
+        env:
+          ARGOCD_VERSION: ${{ github.event.inputs.argocd_version || 'stable' }}
+        run: ./test/kind/run.sh
+
+      # Report and logs only: out/work holds tokens and kubeconfigs, so it is never uploaded.
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kind-e2e-report
+          path: |
+            test/kind/out/report.txt
+            test/kind/out/harness.log
+            test/kind/out/controller.log
+          if-no-files-found: ignore

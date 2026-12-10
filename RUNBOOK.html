@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>External Argo CD ��� OpenShift runbook</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.55; max-width: 980px; margin: 0 auto; padding: 24px 20px 64px; color: #1f2328; background: #fff; }
+  h1 { font-size: 1.9em; border-bottom: 1px solid #d1d9e0; padding-bottom: .3em; }
+  h2 { font-size: 1.45em; border-bottom: 1px solid #d1d9e0; padding-bottom: .3em; margin-top: 2em; }
+  h3 { font-size: 1.15em; margin-top: 1.6em; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; background: #eff1f3; padding: .15em .35em; border-radius: 5px; }
+  pre { background: #f6f8fa; border: 1px solid #d1d9e0; border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.45; }
+  pre code { background: none; padding: 0; font-size: .84em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; display: block; overflow-x: auto; }
+  th, td { border: 1px solid #d1d9e0; padding: 7px 12px; vertical-align: top; text-align: left; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fafbfc; }
+  a { color: #0969da; }
+  ul.task-list, ul:has(> li > input[type=checkbox]) { list-style: none; padding-left: 1.2em; }
+  li > input[type=checkbox] { margin-right: .5em; }
+  pre.mermaid { background: none; border: none; text-align: center; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6edf3; background: #0d1117; }
+    h1, h2, th, td, pre { border-color: #3d444d; }
+    code { background: #262c36; }
+    pre, th { background: #161b22; }
+    tr:nth-child(2n) td { background: #12171e; }
+    a { color: #4493f8; }
+  }
+  </style>
+  </head>
+<body>
+<h1 id="external-argo-cd--openshift-namespace-scoped-runbook">External
+Argo CD → OpenShift (namespace-scoped) runbook</h1>
+<p>Last updated: 2026-12-09</p>
+<h2 id="summary">Summary</h2>
+<p>The external open-source Argo CD manages this OpenShift cluster as a
+plain Kubernetes cluster. It connects with a bearer token for one
+ServiceAccount and has admin rights only in the namespaces we list.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Decision</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Identity</td>
+<td>ServiceAccount <code>&lt;team&gt;-argocd-manager</code> in
+<code>kube-system</code></td>
+<td>One identity, outside every app namespace; added per namespace by
+RoleBinding</td>
+</tr>
+<tr class="even">
+<td>Permissions</td>
+<td>ClusterRole <code>admin</code> bound by a RoleBinding in each target
+namespace</td>
+<td>Namespace admin only: no cluster-admin, no ClusterRoleBinding</td>
+</tr>
+<tr class="odd">
+<td>Token</td>
+<td>Manually created Secret of type
+<code>kubernetes.io/service-account-token</code></td>
+<td>No expiry; revoked by deleting the Secret</td>
+</tr>
+<tr class="even">
+<td>TLS</td>
+<td>Corporate root CA (+ intermediates) as <code>caData</code>;
+<code>insecure: true</code> only as fallback</td>
+<td>The API serves a custom certificate signed by our CA</td>
+</tr>
+<tr class="odd">
+<td>Argo CD registration</td>
+<td>Declarative cluster Secret with <code>namespaces</code> set and
+<code>clusterResources: "false"</code></td>
+<td>Argo CD only watches and syncs the listed namespaces</td>
+</tr>
+<tr class="even">
+<td>Argo CD watch behaviour</td>
+<td><code>resource.respectRBAC: normal</code> in
+<code>argocd-cm</code></td>
+<td>Argo CD skips resource types the token cannot list, instead of
+failing the cluster sync</td>
+</tr>
+</tbody>
+</table>
+<p>Follow <strong>Procedure</strong> below: every file is created inline
+with <code>cat &lt;&lt;EOF</code>. Steps 1–7 also run in one go with
+<code>./make-argocd-kubeconfig.sh -t &lt;team&gt; -n ns1,ns2</code> (in
+this folder; see <code>README.md</code>).</p>
+<h2 id="how-it-works">How it works</h2>
+<figure style="margin:1em 0"><svg viewBox="0 0 760 392" role="img" aria-label="Argo CD can act only in the namespaces bound to the team argocd-manager" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;max-width:900px" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">
+<defs><marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
+<text x="24" y="28" font-size="15" font-weight="600" fill="currentColor">Argo CD can act only in the namespaces bound to &lt;team&gt;-argocd-manager</text>
+<text x="24" y="48" fill="#6e7781">One bearer token, verified against our CA, mapped to admin per namespace</text>
+<rect x="24" y="104" width="152" height="56" rx="8" fill="none" stroke="#8b949e" stroke-width="1.25"/>
+<text x="100" y="128" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">BEN GitLab</text>
+<text x="100" y="144" text-anchor="middle" fill="#6e7781">manifest repos</text>
+<rect x="200" y="64" width="216" height="304" rx="8" fill="#8b949e" fill-opacity="0.08" stroke="#8b949e" stroke-width="1"/>
+<text x="216" y="88" font-size="13" font-weight="600" fill="currentColor">Argo CD cluster (external)</text>
+<rect x="216" y="104" width="184" height="56" rx="8" fill="none" stroke="#8b949e" stroke-width="1.25"/>
+<text x="228" y="128" font-size="13" font-weight="600" fill="currentColor">repo-server</text>
+<text x="228" y="144" fill="#6e7781">renders Git manifests</text>
+<rect x="216" y="176" width="184" height="72" rx="8" fill="none" stroke="#8b949e" stroke-width="1.25"/>
+<text x="228" y="200" font-size="13" font-weight="600" fill="currentColor">controller + server</text>
+<text x="228" y="216" fill="#6e7781">sync, watch, live view</text>
+<text x="228" y="232" fill="#6e7781">one watch per namespace</text>
+<rect x="216" y="264" width="184" height="88" rx="8" fill="none" stroke="#8b949e" stroke-width="1.25"/>
+<text x="228" y="288" font-size="13" font-weight="600" fill="currentColor">Cluster Secret</text>
+<text x="228" y="304" fill="#6e7781">bearerToken, caData</text>
+<text x="228" y="320" fill="#6e7781">namespaces: a, b</text>
+<text x="228" y="336" fill="#6e7781">clusterResources: false</text>
+<rect x="496" y="64" width="240" height="304" rx="8" fill="#8b949e" fill-opacity="0.08" stroke="#8b949e" stroke-width="1"/>
+<text x="512" y="88" font-size="13" font-weight="600" fill="currentColor">OpenShift cluster</text>
+<rect x="512" y="104" width="208" height="88" rx="8" fill="none" stroke="#8b949e" stroke-width="1.25"/>
+<text x="524" y="128" font-size="13" font-weight="600" fill="currentColor">API server :6443</text>
+<text x="524" y="144" fill="#6e7781">custom cert, corporate CA</text>
+<text x="524" y="160" fill="#6e7781">token = kube-system/</text>
+<text x="524" y="176" fill="#6e7781">&lt;team&gt;-argocd-manager</text>
+<rect x="512" y="208" width="96" height="56" rx="8" fill="#2f81f7" fill-opacity="0.12" stroke="#2f81f7" stroke-width="2"/>
+<text x="560" y="232" text-anchor="middle" font-size="12.5" font-weight="600" fill="currentColor">app-team-a</text>
+<text x="560" y="248" text-anchor="middle" fill="currentColor">admin</text>
+<rect x="624" y="208" width="96" height="56" rx="8" fill="#2f81f7" fill-opacity="0.12" stroke="#2f81f7" stroke-width="2"/>
+<text x="672" y="232" text-anchor="middle" font-size="12.5" font-weight="600" fill="currentColor">app-team-b</text>
+<text x="672" y="248" text-anchor="middle" fill="currentColor">admin</text>
+<rect x="512" y="280" width="208" height="72" rx="8" fill="none" stroke="#cf222e" stroke-width="1.25" stroke-dasharray="4 3"/>
+<text x="524" y="304" font-size="13" font-weight="600" fill="currentColor">Everything else</text>
+<text x="524" y="320" fill="#6e7781">other namespaces: forbidden</text>
+<text x="524" y="336" fill="#6e7781">cluster scope: forbidden</text>
+<g fill="none" stroke="#8b949e" stroke-width="1.25">
+<path d="M176 132H216" marker-end="url(#arch-arrow)"/>
+<path d="M308 160V176" marker-end="url(#arch-arrow)"/>
+<path d="M308 264V248" marker-end="url(#arch-arrow)"/>
+<path d="M400 184H512" marker-end="url(#arch-arrow)"/>
+<path d="M560 192V208" marker-end="url(#arch-arrow)"/>
+<path d="M672 192V208" marker-end="url(#arch-arrow)"/>
+</g>
+<text x="456" y="176" text-anchor="middle" fill="#6e7781">TLS + token</text>
+</svg>
+</figure>
+<p>The repo-server renders manifests from BEN GitLab. The controller and
+server read the cluster Secret, call
+<code>api.&lt;cluster&gt;.&lt;domain&gt;:6443</code> with the bearer
+token, and verify the custom certificate against <code>caData</code>.
+OpenShift maps the token to
+<code>system:serviceaccount:kube-system:&lt;team&gt;-argocd-manager</code>;
+RBAC allows <code>admin</code> only where a RoleBinding exists, and
+everything else returns 403.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Everything below must be true before the cluster is registered; the
+network path is the one most likely to need a ticket.</p>
+<ul class="task-list">
+<li><label><input type="checkbox" /><strong>Network on BEN:</strong> the
+Argo CD application-controller and argocd-server pods can open TCP 6443
+to <code>api.&lt;cluster&gt;.&lt;domain&gt;:6443</code> (firewall rules,
+no proxy in between).</label></li>
+<li><label><input type="checkbox" /><strong>DNS:</strong> the Argo CD
+cluster resolves <code>api.&lt;cluster&gt;.&lt;domain&gt;</code> to the
+same address our workstations use. The <code>server</code> URL must use
+the hostname on the custom certificate, never an IP or
+<code>api-int</code>.</label></li>
+<li><label><input type="checkbox" /><strong>Git access:</strong> the
+Argo CD repo-server reaches the BEN GitLab repo that holds the
+manifests. The target cluster is not involved in this hop.</label></li>
+<li><label><input type="checkbox" /><strong>Images:</strong> every
+manifest Argo CD syncs pulls from SRES or the BEN GitLab
+registry.</label></li>
+<li><label><input type="checkbox" /><strong>Argo CD version:</strong>
+supports <code>resource.respectRBAC</code> in <code>argocd-cm</code>
+(check that the docs for the version the Argo CD team runs list
+it).</label></li>
+<li><label><input type="checkbox" /><strong>Argo CD access:</strong>
+someone with write access to the Argo CD namespace (<code>argocd</code>
+by default) on the Argo CD cluster, to create the cluster Secret and
+AppProject.</label></li>
+<li><label><input type="checkbox" /><strong>CA bundle:</strong> our
+corporate root CA plus intermediates as PEM, verified with
+<code>curl --cacert ca.pem https://api.&lt;cluster&gt;.&lt;domain&gt;:6443/version</code>.</label></li>
+<li><label><input type="checkbox" /><strong>Namespaces exist:</strong>
+cluster admins create the target namespaces and set any Pod Security /
+SCC needs. Argo CD cannot create or label namespaces in this
+design.</label></li>
+<li><label><input type="checkbox" /><strong>Cluster-admin
+session:</strong> <code>oc login</code> as a cluster admin, from a
+workstation with oc, openssl and curl.</label></li>
+</ul>
+<h2 id="procedure-onboard-a-team-on-a-cluster">Procedure: onboard a team
+on a cluster</h2>
+<p>Run these steps in order from one terminal, logged in as cluster
+admin. Each step writes its file into one working folder, so the folder
+is the record of the run. Steps 1–3 change the cluster; steps 4–7 only
+read from it and write local files. Heredocs with
+<code>&lt;&lt;EOF</code> expand the step 0 variables; heredocs with
+<code>&lt;&lt;'EOF'</code> create scripts exactly as written.</p>
+<h3 id="step-0-set-variables-and-check-access">Step 0: set variables and
+check access</h3>
+<p>Set these once per run. The ServiceAccount is always
+<code>&lt;team&gt;-argocd-manager</code> in
+<code>kube-system</code>.</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">TEAM</span><span class="op">=</span>team1                                  <span class="co"># lowercase, digits, &#39;-&#39;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">NAMESPACES</span><span class="op">=</span><span class="st">&quot;app-team-a app-team-b&quot;</span>          <span class="co"># space-separated</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">API_URL</span><span class="op">=</span>https://api.<span class="op">&lt;</span>cluster<span class="op">&gt;</span>.<span class="op">&lt;</span>domain<span class="op">&gt;</span>:6443 <span class="co"># hostname on the API cert</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">CLUSTER_NAME</span><span class="op">=&lt;</span>cluster<span class="op">&gt;</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">SA_NS</span><span class="op">=</span>kube-system</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">SA_NAME</span><span class="op">=</span><span class="va">${TEAM}</span>-argocd-manager</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ARGOCD_NS</span><span class="op">=</span>argocd                            <span class="co"># namespace Argo CD runs in</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">WORKDIR</span><span class="op">=</span>~/argocd-onboard/<span class="va">${CLUSTER_NAME}</span>-<span class="va">${TEAM}</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> <span class="st">&quot;</span><span class="va">$WORKDIR</span><span class="st">&quot;</span> <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$WORKDIR</span><span class="st">&quot;</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co"># save the variables so a later shell can `source env.sh`</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;EOF</span> <span class="op">&gt;</span> env.sh</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="st">export TEAM=</span><span class="va">${TEAM}</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="st">export NAMESPACES=&quot;</span><span class="va">${NAMESPACES}</span><span class="st">&quot;</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="st">export API_URL=</span><span class="va">${API_URL}</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="st">export CLUSTER_NAME=</span><span class="va">${CLUSTER_NAME}</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="st">export SA_NS=</span><span class="va">${SA_NS}</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="st">export SA_NAME=</span><span class="va">${SA_NAME}</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="st">export ARGOCD_NS=</span><span class="va">${ARGOCD_NS}</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="st">export WORKDIR=</span><span class="va">${WORKDIR}</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> login <span class="st">&quot;</span><span class="va">$API_URL</span><span class="st">&quot;</span>                 <span class="co"># as a cluster admin</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> whoami</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i <span class="st">&#39;*&#39;</span> <span class="st">&#39;*&#39;</span> <span class="at">--all-namespaces</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ns <span class="kw">in</span> <span class="va">$NAMESPACES</span><span class="kw">;</span> <span class="cf">do</span> <span class="ex">oc</span> get namespace <span class="st">&quot;</span><span class="va">$ns</span><span class="st">&quot;</span><span class="kw">;</span> <span class="cf">done</span></span></code></pre></div>
+<p>Expected: <code>can-i</code> prints <code>yes</code>, and every
+namespace exists. Create missing namespaces now; Argo CD cannot create
+them. In any later shell, <code>cd</code> into the folder and run
+<code>source env.sh</code> before a step.</p>
+<h3 id="step-1-create-the-serviceaccount">Step 1: create the
+ServiceAccount</h3>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;EOF</span> <span class="op">&gt;</span> 01-serviceaccount.yaml</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="st">apiVersion: v1</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="st">kind: ServiceAccount</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="st">metadata:</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="st">  name: </span><span class="va">${SA_NAME}</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="st">  namespace: </span><span class="va">${SA_NS}</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="st">  labels:</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="st">    app.kubernetes.io/part-of: argocd-external</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="st">    argocd-external/team: </span><span class="va">${TEAM}</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> apply <span class="at">-f</span> 01-serviceaccount.yaml</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$SA_NS</span><span class="st">&quot;</span> get serviceaccount <span class="st">&quot;</span><span class="va">$SA_NAME</span><span class="st">&quot;</span></span></code></pre></div>
+<p>Expected:
+<code>serviceaccount/&lt;team&gt;-argocd-manager created</code>, then
+the account listed.</p>
+<h3 id="step-2-create-the-long-lived-token-secret">Step 2: create the
+long-lived token Secret</h3>
+<p>The annotation links the Secret to the ServiceAccount; the token
+controller then fills in <code>token</code> and <code>ca.crt</code>. Do
+not add this Secret to the ServiceAccount's <code>secrets</code>
+list.</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;EOF</span> <span class="op">&gt;</span> 02-token-secret.yaml</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="st">apiVersion: v1</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="st">kind: Secret</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="st">metadata:</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="st">  name: </span><span class="va">${SA_NAME}</span><span class="st">-token</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="st">  namespace: </span><span class="va">${SA_NS}</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="st">  annotations:</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="st">    kubernetes.io/service-account.name: </span><span class="va">${SA_NAME}</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="st">  labels:</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="st">    app.kubernetes.io/part-of: argocd-external</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="st">    argocd-external/team: </span><span class="va">${TEAM}</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="st">type: kubernetes.io/service-account-token</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> apply <span class="at">-f</span> 02-token-secret.yaml</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="co"># wait until the token controller has filled in the token</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="cf">until</span> <span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$SA_NS</span><span class="st">&quot;</span> get secret <span class="st">&quot;</span><span class="va">${SA_NAME}</span><span class="st">-token&quot;</span> <span class="at">-o</span> jsonpath=<span class="st">&#39;{.data.token}&#39;</span> <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-q</span> .<span class="kw">;</span> <span class="cf">do</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>  <span class="bu">echo</span> <span class="st">&quot;waiting for token...&quot;</span><span class="kw">;</span> <span class="fu">sleep</span> 2</span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$SA_NS</span><span class="st">&quot;</span> get secret <span class="st">&quot;</span><span class="va">${SA_NAME}</span><span class="st">-token&quot;</span></span></code></pre></div>
+<p>Expected: type <code>kubernetes.io/service-account-token</code> with
+<code>DATA 3</code> (<code>ca.crt</code>, <code>namespace</code>,
+<code>token</code>).</p>
+<p><strong>Why a Secret, not <code>oc create token</code>.</strong>
+Since OpenShift 4.16, the cluster no longer auto-creates a long-lived
+API token Secret for each ServiceAccount (<a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.16/html/authentication_and_authorization/understanding-and-creating-service-accounts">Red
+Hat docs</a>). Kubernetes still supports a manually created token Secret
+when you need a token that never expires (<a
+href="https://v1-30.docs.kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin">Kubernetes
+docs</a>). Upstream Kubernetes treats a token Secret as auto-generated
+only when the SA's <code>secrets</code> field references it; anything
+else counts as manually created (<a
+href="https://v1-29.docs.kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin">Kubernetes
+docs</a>). Red Hat has a bug report, closed as Not a Bug, where
+customers upgrading to 4.16 saw some token Secrets removed (<a
+href="https://issues.redhat.com/browse/OCPBUGS-54213">OCPBUGS-54213</a>),
+so check the Secret and the kubeconfig after every OpenShift
+upgrade.</p>
+<h3 id="step-3-grant-admin-in-each-target-namespace">Step 3: grant admin
+in each target namespace</h3>
+<p>One RoleBinding per namespace binds the built-in <code>admin</code>
+ClusterRole to the ServiceAccount, in that namespace only.</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">:</span> <span class="op">&gt;</span> 03-rolebindings.yaml</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ns <span class="kw">in</span> <span class="va">$NAMESPACES</span><span class="kw">;</span> <span class="cf">do</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;EOF</span> <span class="op">&gt;&gt;</span> 03-rolebindings.yaml</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="st">---</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="st">apiVersion: rbac.authorization.k8s.io/v1</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="st">kind: RoleBinding</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="st">metadata:</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="st">  name: </span><span class="va">${SA_NAME}</span><span class="st">-admin</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="st">  namespace: </span><span class="va">${ns}</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="st">  labels:</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="st">    app.kubernetes.io/part-of: argocd-external</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="st">    argocd-external/team: </span><span class="va">${TEAM}</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="st">roleRef:</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="st">  apiGroup: rbac.authorization.k8s.io</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="st">  kind: ClusterRole</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a><span class="st">  name: admin</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="st">subjects:</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a><span class="st">- kind: ServiceAccount</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="st">  name: </span><span class="va">${SA_NAME}</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a><span class="st">  namespace: </span><span class="va">${SA_NS}</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> apply <span class="at">-f</span> 03-rolebindings.yaml</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get rolebinding <span class="at">-A</span> <span class="at">-l</span> argocd-external/team=<span class="st">&quot;</span><span class="va">$TEAM</span><span class="st">&quot;</span></span></code></pre></div>
+<p>Expected: one <code>&lt;team&gt;-argocd-manager-admin</code>
+RoleBinding in each namespace from step 0.</p>
+<h3 id="step-4-get-the-ca-for-the-api-certificate">Step 4: get the CA
+for the API certificate</h3>
+<p>Pick <strong>one</strong> option. 4A and 4B write <code>ca.pem</code>
+into the working folder; 4C uses no CA.</p>
+<p><strong>4A. From the API URL itself.</strong> The script keeps every
+certificate the API sends above its own server certificate:
+intermediates, plus the root if the server sends it. Confirm the printed
+fingerprints with the PKI team, because this trusts whatever the network
+returned.</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;&#39;EOF&#39;</span> <span class="op">&gt;</span> get-api-ca.sh</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="st">#!/usr/bin/env bash</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="st"># Usage: ./get-api-ca.sh https://api.&lt;cluster&gt;.&lt;domain&gt;:6443 [ca.pem]</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="st"># Saves every certificate ABOVE the server cert (intermediates, and the root if sent).</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="st">set -euo pipefail</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="st">url=&quot;${1:?usage: $0 &lt;api-url&gt; [out.pem]}&quot;; out=&quot;${2:-ca.pem}&quot;</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="st">hp=&quot;${url#https://}&quot;; hp=&quot;${hp%%/*}&quot;; host=&quot;${hp%%:*}&quot;</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="st">tmp=&quot;$(mktemp -d)&quot;; trap &#39;rm -rf &quot;$tmp&quot;&#39; EXIT</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="st">{ openssl s_client -connect &quot;$hp&quot; -servername &quot;$host&quot; -showcerts &lt;/dev/null 2&gt;/dev/null || true; } \</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="st">  | awk -v d=&quot;$tmp&quot; &#39;/BEGIN CERT/{n++; f=d&quot;/c&quot;n&quot;.pem&quot;} f{print &gt; f} /END CERT/{close(f); f=&quot;&quot;}&#39;</span></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a><span class="st">n=$(find &quot;$tmp&quot; -name &#39;c*.pem&#39; | wc -l | tr -d &#39; &#39;)</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a><span class="st">[ &quot;$n&quot; -gt 0 ] || { echo &quot;ERROR: no certificates from $hp (DNS/firewall?)&quot; &gt;&amp;2; exit 1; }</span></span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a><span class="st">echo &quot;Server sent $n certificate(s):&quot;</span></span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a><span class="st">for i in $(seq 1 &quot;$n&quot;); do</span></span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a><span class="st">  echo &quot;  [$i] $(openssl x509 -noout -subject -nameopt RFC2253 -in &quot;$tmp/c$i.pem&quot;)&quot;</span></span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a><span class="st">  echo &quot;      $(openssl x509 -noout -issuer  -nameopt RFC2253 -in &quot;$tmp/c$i.pem&quot;)&quot;</span></span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a><span class="st">done</span></span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a><span class="st">if [ &quot;$n&quot; -eq 1 ]; then</span></span>
+<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a><span class="st">  cp &quot;$tmp/c1.pem&quot; &quot;$out&quot;</span></span>
+<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a><span class="st">  echo &quot;WARNING: only the server cert was sent; $out pins it and breaks at renewal. Use the corporate root file instead (step 4B).&quot;</span></span>
+<span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a><span class="st">else</span></span>
+<span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a><span class="st">  : &gt; &quot;$out&quot;</span></span>
+<span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a><span class="st">  for i in $(seq 2 &quot;$n&quot;); do cat &quot;$tmp/c$i.pem&quot; &gt;&gt; &quot;$out&quot;; done</span></span>
+<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a><span class="st">  last=&quot;$tmp/c$n.pem&quot;</span></span>
+<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a><span class="st">  if [ &quot;$(openssl x509 -noout -subject -nameopt RFC2253 -in &quot;$last&quot; | sed &#39;s/^subject=//&#39;)&quot; = \</span></span>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a><span class="st">       &quot;$(openssl x509 -noout -issuer  -nameopt RFC2253 -in &quot;$last&quot; | sed &#39;s/^issuer=//&#39;)&quot; ]; then</span></span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a><span class="st">    echo &quot;Root CA included.&quot;</span></span>
+<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a><span class="st">  else</span></span>
+<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a><span class="st">    echo &quot;NOTE: root not sent; $out holds intermediate(s) only. Works, but add the root (step 4B) before the intermediate rotates.&quot;</span></span>
+<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a><span class="st">  fi</span></span>
+<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a><span class="st">fi</span></span>
+<span id="cb6-35"><a href="#cb6-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-36"><a href="#cb6-36" aria-hidden="true" tabindex="-1"></a><span class="st">echo &quot;Wrote $out. Confirm these SHA-256 fingerprints with the PKI team:&quot;</span></span>
+<span id="cb6-37"><a href="#cb6-37" aria-hidden="true" tabindex="-1"></a><span class="st">awk -v d=&quot;$tmp&quot; &#39;/BEGIN CERT/{n++; f=d&quot;/o&quot;n&quot;.pem&quot;} f{print &gt; f} /END CERT/{close(f); f=&quot;&quot;}&#39; &quot;$out&quot;</span></span>
+<span id="cb6-38"><a href="#cb6-38" aria-hidden="true" tabindex="-1"></a><span class="st">for f in &quot;$tmp&quot;/o*.pem; do</span></span>
+<span id="cb6-39"><a href="#cb6-39" aria-hidden="true" tabindex="-1"></a><span class="st">  echo &quot;  $(openssl x509 -noout -subject -nameopt RFC2253 -in &quot;$f&quot;)&quot;</span></span>
+<span id="cb6-40"><a href="#cb6-40" aria-hidden="true" tabindex="-1"></a><span class="st">  echo &quot;  $(openssl x509 -noout -fingerprint -sha256 -in &quot;$f&quot;)&quot;</span></span>
+<span id="cb6-41"><a href="#cb6-41" aria-hidden="true" tabindex="-1"></a><span class="st">done</span></span>
+<span id="cb6-42"><a href="#cb6-42" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb6-43"><a href="#cb6-43" aria-hidden="true" tabindex="-1"></a><span class="fu">chmod</span> +x get-api-ca.sh</span>
+<span id="cb6-44"><a href="#cb6-44" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-45"><a href="#cb6-45" aria-hidden="true" tabindex="-1"></a><span class="ex">./get-api-ca.sh</span> <span class="st">&quot;</span><span class="va">$API_URL</span><span class="st">&quot;</span> ca.pem</span></code></pre></div>
+<p><strong>4B. From a file.</strong> Use the corporate root plus
+intermediates as PEM, from the PKI team or from the cluster's trust
+bundle.</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> /path/to/corp-root-and-intermediates.pem ca.pem</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="co"># or, if the cluster already carries the corporate CA:</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> openshift-config get configmap user-ca-bundle <span class="at">-o</span> jsonpath=<span class="st">&#39;{.data.ca-bundle\.crt}&#39;</span> <span class="op">&gt;</span> ca.pem</span></code></pre></div>
+<p><strong>4C. No CA (fallback).</strong> Skip <code>ca.pem</code> and
+run step 5 with <code>INSECURE=true</code>. TLS is then not
+verified.</p>
+<p>Check 4A or 4B before moving on. Any HTTP status (<code>200</code>,
+<code>401</code> or <code>403</code>) means TLS worked; a certificate
+error means <code>ca.pem</code> is wrong. Some curl builds reject a file
+that holds only intermediates even though <code>oc</code> accepts it; in
+that case step 6 is the check that counts.</p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-sS</span> <span class="at">--cacert</span> ca.pem <span class="at">-o</span> /dev/null <span class="at">-w</span> <span class="st">&#39;%{http_code}\n&#39;</span> <span class="st">&quot;</span><span class="va">$API_URL</span><span class="st">/version&quot;</span></span></code></pre></div>
+<h3 id="step-5-build-the-kubeconfig">Step 5: build the kubeconfig</h3>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;&#39;EOF&#39;</span> <span class="op">&gt;</span> build-kubeconfig.sh</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="st">#!/usr/bin/env bash</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="st"># Builds kubeconfig-&lt;cluster&gt;-&lt;team&gt;-argocd-manager from the token Secret and ca.pem.</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="st"># INSECURE=true skips the CA and writes insecure-skip-tls-verify instead.</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="st">set -euo pipefail</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="st">: &quot;${SA_NAME:?run step 0}&quot; &quot;${SA_NS:?}&quot; &quot;${API_URL:?}&quot; &quot;${CLUSTER_NAME:?}&quot; &quot;${NAMESPACES:?}&quot;</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="st">out=&quot;kubeconfig-${CLUSTER_NAME}-${SA_NAME}&quot;</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="st">token=&quot;$(oc -n &quot;$SA_NS&quot; get secret &quot;${SA_NAME}-token&quot; -o jsonpath=&#39;{.data.token}&#39; | base64 -d)&quot;</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="st">[ -n &quot;$token&quot; ] || { echo &quot;ERROR: token is empty (step 2)&quot; &gt;&amp;2; exit 1; }</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="st">if [ &quot;${INSECURE:-false}&quot; = &quot;true&quot; ]; then</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="st">  tls=&quot;    insecure-skip-tls-verify: true&quot;   # never together with a CA</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a><span class="st">else</span></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="st">  [ -s ca.pem ] || { echo &quot;ERROR: ca.pem missing (step 4)&quot; &gt;&amp;2; exit 1; }</span></span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a><span class="st">  tls=&quot;    certificate-authority-data: $(base64 &lt; ca.pem | tr -d &#39;\n&#39;)&quot;</span></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="st">fi</span></span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="st">first_ns=&quot;${NAMESPACES%% *}&quot;</span></span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="st">umask 077</span></span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a><span class="st">cat &gt; &quot;$out&quot; &lt;&lt;KUBECONFIG</span></span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a><span class="st">apiVersion: v1</span></span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a><span class="st">kind: Config</span></span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a><span class="st">clusters:</span></span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a><span class="st">- name: ${CLUSTER_NAME}</span></span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a><span class="st">  cluster:</span></span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a><span class="st">    server: ${API_URL}</span></span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a><span class="st">${tls}</span></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a><span class="st">users:</span></span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a><span class="st">- name: ${SA_NAME}</span></span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a><span class="st">  user:</span></span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a><span class="st">    token: ${token}</span></span>
+<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a><span class="st">contexts:</span></span>
+<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a><span class="st">- name: ${SA_NAME}@${CLUSTER_NAME}</span></span>
+<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a><span class="st">  context:</span></span>
+<span id="cb9-36"><a href="#cb9-36" aria-hidden="true" tabindex="-1"></a><span class="st">    cluster: ${CLUSTER_NAME}</span></span>
+<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a><span class="st">    user: ${SA_NAME}</span></span>
+<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a><span class="st">    namespace: ${first_ns}</span></span>
+<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a><span class="st">current-context: ${SA_NAME}@${CLUSTER_NAME}</span></span>
+<span id="cb9-40"><a href="#cb9-40" aria-hidden="true" tabindex="-1"></a><span class="st">KUBECONFIG</span></span>
+<span id="cb9-41"><a href="#cb9-41" aria-hidden="true" tabindex="-1"></a><span class="st">echo &quot;Wrote $out (mode 600). It holds a non-expiring token.&quot;</span></span>
+<span id="cb9-42"><a href="#cb9-42" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb9-43"><a href="#cb9-43" aria-hidden="true" tabindex="-1"></a><span class="fu">chmod</span> +x build-kubeconfig.sh</span>
+<span id="cb9-44"><a href="#cb9-44" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-45"><a href="#cb9-45" aria-hidden="true" tabindex="-1"></a><span class="ex">./build-kubeconfig.sh</span>                  <span class="co"># with ca.pem (4A or 4B)</span></span>
+<span id="cb9-46"><a href="#cb9-46" aria-hidden="true" tabindex="-1"></a><span class="co"># INSECURE=true ./build-kubeconfig.sh  # option 4C</span></span></code></pre></div>
+<h3 id="step-6-verify-the-kubeconfig">Step 6: verify the kubeconfig</h3>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;&#39;EOF&#39;</span> <span class="op">&gt;</span> verify-kubeconfig.sh</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="st">#!/usr/bin/env bash</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="st"># Checks the kubeconfig: TLS, identity, allowed and denied actions. Exit 1 on any failure.</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="st">set -uo pipefail</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="st">: &quot;${SA_NAME:?run step 0}&quot; &quot;${SA_NS:?}&quot; &quot;${CLUSTER_NAME:?}&quot; &quot;${NAMESPACES:?}&quot;</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="st">kc=&quot;kubeconfig-${CLUSTER_NAME}-${SA_NAME}&quot;</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="st">k() { oc --kubeconfig &quot;$kc&quot; &quot;$@&quot;; }</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="st">fail=0</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a><span class="st">check() {</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="st">  local want=&quot;$1&quot;; shift</span></span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a><span class="st">  local got; got=&quot;$(k auth can-i &quot;$@&quot; 2&gt;/dev/null)&quot;</span></span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a><span class="st">  if [ &quot;$got&quot; = &quot;$want&quot; ]; then echo &quot;ok    can-i $* -&gt; $got&quot;</span></span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a><span class="st">  else echo &quot;FAIL  can-i $* -&gt; ${got:-error} (expected $want)&quot;; fail=1; fi</span></span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a><span class="st">}</span></span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a><span class="st">if k get --raw /version &gt;/dev/null; then echo &quot;ok    TLS + token&quot;</span></span>
+<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a><span class="st">else echo &quot;FAIL  TLS or token (see error above)&quot;; exit 1; fi</span></span>
+<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-19"><a href="#cb10-19" aria-hidden="true" tabindex="-1"></a><span class="st">who=&quot;$(k whoami 2&gt;/dev/null)&quot;</span></span>
+<span id="cb10-20"><a href="#cb10-20" aria-hidden="true" tabindex="-1"></a><span class="st">if [ &quot;$who&quot; = &quot;system:serviceaccount:${SA_NS}:${SA_NAME}&quot; ]; then echo &quot;ok    identity $who&quot;</span></span>
+<span id="cb10-21"><a href="#cb10-21" aria-hidden="true" tabindex="-1"></a><span class="st">else echo &quot;FAIL  identity ${who:-unknown}&quot;; fail=1; fi</span></span>
+<span id="cb10-22"><a href="#cb10-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-23"><a href="#cb10-23" aria-hidden="true" tabindex="-1"></a><span class="st">for ns in $NAMESPACES; do</span></span>
+<span id="cb10-24"><a href="#cb10-24" aria-hidden="true" tabindex="-1"></a><span class="st">  check yes create deployments.apps -n &quot;$ns&quot;</span></span>
+<span id="cb10-25"><a href="#cb10-25" aria-hidden="true" tabindex="-1"></a><span class="st">  check yes delete secrets -n &quot;$ns&quot;</span></span>
+<span id="cb10-26"><a href="#cb10-26" aria-hidden="true" tabindex="-1"></a><span class="st">done</span></span>
+<span id="cb10-27"><a href="#cb10-27" aria-hidden="true" tabindex="-1"></a><span class="st">check no list pods --all-namespaces</span></span>
+<span id="cb10-28"><a href="#cb10-28" aria-hidden="true" tabindex="-1"></a><span class="st">check no create namespaces</span></span>
+<span id="cb10-29"><a href="#cb10-29" aria-hidden="true" tabindex="-1"></a><span class="st">check no create clusterroles.rbac.authorization.k8s.io</span></span>
+<span id="cb10-30"><a href="#cb10-30" aria-hidden="true" tabindex="-1"></a><span class="st">exit $fail</span></span>
+<span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a><span class="fu">chmod</span> +x verify-kubeconfig.sh</span>
+<span id="cb10-33"><a href="#cb10-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-34"><a href="#cb10-34" aria-hidden="true" tabindex="-1"></a><span class="ex">./verify-kubeconfig.sh</span></span></code></pre></div>
+<p>Expected: every line starts with <code>ok</code>. Stop and fix
+anything marked <code>FAIL</code> before step 7.</p>
+<h3 id="step-7-generate-the-argo-cd-cluster-secret">Step 7: generate the
+Argo CD cluster Secret</h3>
+<p>The script fills the cluster Secret from the kubeconfig, so the Argo
+CD team only applies it.</p>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&lt;&lt;&#39;EOF&#39;</span> <span class="op">&gt;</span> make-argocd-cluster-secret.sh</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="st">#!/usr/bin/env bash</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="st"># Writes the Argo CD cluster Secret for this team, filled from the kubeconfig.</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="st">set -euo pipefail</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="st">: &quot;${SA_NAME:?run step 0}&quot; &quot;${TEAM:?}&quot; &quot;${API_URL:?}&quot; &quot;${CLUSTER_NAME:?}&quot; &quot;${NAMESPACES:?}&quot;</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="st">kc=&quot;kubeconfig-${CLUSTER_NAME}-${SA_NAME}&quot;</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="st">out=&quot;argocd-cluster-${CLUSTER_NAME}-${TEAM}.yaml&quot;</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="st">token=&quot;$(oc config view --kubeconfig &quot;$kc&quot; --raw -o jsonpath=&#39;{.users[0].user.token}&#39;)&quot;</span></span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a><span class="st">cadata=&quot;$(oc config view --kubeconfig &quot;$kc&quot; --raw -o jsonpath=&#39;{.clusters[0].cluster.certificate-authority-data}&#39;)&quot;</span></span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a><span class="st">ns_csv=&quot;$(echo $NAMESPACES | tr &#39; &#39; &#39;,&#39;)&quot;</span></span>
+<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a><span class="st">if [ -n &quot;$cadata&quot; ]; then</span></span>
+<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a><span class="st">  tls=&quot;\&quot;insecure\&quot;: false, \&quot;caData\&quot;: \&quot;${cadata}\&quot;&quot;</span></span>
+<span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a><span class="st">else</span></span>
+<span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a><span class="st">  tls=&quot;\&quot;insecure\&quot;: true&quot;</span></span>
+<span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a><span class="st">fi</span></span>
+<span id="cb11-17"><a href="#cb11-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-18"><a href="#cb11-18" aria-hidden="true" tabindex="-1"></a><span class="st">umask 077</span></span>
+<span id="cb11-19"><a href="#cb11-19" aria-hidden="true" tabindex="-1"></a><span class="st">cat &gt; &quot;$out&quot; &lt;&lt;SECRET</span></span>
+<span id="cb11-20"><a href="#cb11-20" aria-hidden="true" tabindex="-1"></a><span class="st">apiVersion: v1</span></span>
+<span id="cb11-21"><a href="#cb11-21" aria-hidden="true" tabindex="-1"></a><span class="st">kind: Secret</span></span>
+<span id="cb11-22"><a href="#cb11-22" aria-hidden="true" tabindex="-1"></a><span class="st">metadata:</span></span>
+<span id="cb11-23"><a href="#cb11-23" aria-hidden="true" tabindex="-1"></a><span class="st">  name: cluster-${CLUSTER_NAME}-${TEAM}</span></span>
+<span id="cb11-24"><a href="#cb11-24" aria-hidden="true" tabindex="-1"></a><span class="st">  namespace: ${ARGOCD_NS:-argocd}</span></span>
+<span id="cb11-25"><a href="#cb11-25" aria-hidden="true" tabindex="-1"></a><span class="st">  labels:</span></span>
+<span id="cb11-26"><a href="#cb11-26" aria-hidden="true" tabindex="-1"></a><span class="st">    argocd.argoproj.io/secret-type: cluster</span></span>
+<span id="cb11-27"><a href="#cb11-27" aria-hidden="true" tabindex="-1"></a><span class="st">type: Opaque</span></span>
+<span id="cb11-28"><a href="#cb11-28" aria-hidden="true" tabindex="-1"></a><span class="st">stringData:</span></span>
+<span id="cb11-29"><a href="#cb11-29" aria-hidden="true" tabindex="-1"></a><span class="st">  name: ${CLUSTER_NAME}-${TEAM}</span></span>
+<span id="cb11-30"><a href="#cb11-30" aria-hidden="true" tabindex="-1"></a><span class="st">  server: ${API_URL}</span></span>
+<span id="cb11-31"><a href="#cb11-31" aria-hidden="true" tabindex="-1"></a><span class="st">  namespaces: ${ns_csv}</span></span>
+<span id="cb11-32"><a href="#cb11-32" aria-hidden="true" tabindex="-1"></a><span class="st">  clusterResources: &quot;false&quot;</span></span>
+<span id="cb11-33"><a href="#cb11-33" aria-hidden="true" tabindex="-1"></a><span class="st">  config: |</span></span>
+<span id="cb11-34"><a href="#cb11-34" aria-hidden="true" tabindex="-1"></a><span class="st">    {</span></span>
+<span id="cb11-35"><a href="#cb11-35" aria-hidden="true" tabindex="-1"></a><span class="st">      &quot;bearerToken&quot;: &quot;${token}&quot;,</span></span>
+<span id="cb11-36"><a href="#cb11-36" aria-hidden="true" tabindex="-1"></a><span class="st">      &quot;tlsClientConfig&quot;: { ${tls} }</span></span>
+<span id="cb11-37"><a href="#cb11-37" aria-hidden="true" tabindex="-1"></a><span class="st">    }</span></span>
+<span id="cb11-38"><a href="#cb11-38" aria-hidden="true" tabindex="-1"></a><span class="st">SECRET</span></span>
+<span id="cb11-39"><a href="#cb11-39" aria-hidden="true" tabindex="-1"></a><span class="st">echo &quot;Wrote $out. Hand it to the Argo CD team over a secure channel.&quot;</span></span>
+<span id="cb11-40"><a href="#cb11-40" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span>
+<span id="cb11-41"><a href="#cb11-41" aria-hidden="true" tabindex="-1"></a><span class="fu">chmod</span> +x make-argocd-cluster-secret.sh</span>
+<span id="cb11-42"><a href="#cb11-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-43"><a href="#cb11-43" aria-hidden="true" tabindex="-1"></a><span class="ex">./make-argocd-cluster-secret.sh</span></span></code></pre></div>
+<p>The cluster Secret follows the kubeconfig: with a CA it gets
+<code>"insecure": false</code> plus <code>caData</code>; a kubeconfig
+built with <code>INSECURE=true</code> gives
+<code>"insecure": true</code> and no <code>caData</code>.</p>
+<p>Hand-off to the Argo CD team:
+<code>argocd-cluster-&lt;cluster&gt;-&lt;team&gt;.yaml</code>, plus the
+<code>argocd-cm</code> and AppProject settings in <strong>Argo CD
+side</strong> below. Both files in the working folder hold the token, so
+keep them as secrets.</p>
+<p><strong>One team per cluster per Argo CD instance.</strong> Argo CD
+keys a cluster by its <code>server</code> URL. A long-standing feature
+request asks it to allow several entries with the same URL and different
+service accounts (<a
+href="https://github.com/argoproj/argo-cd/issues/5275">argo-cd
+#5275</a>). Until that is available in the version in use, a second team
+on the same cluster and the same Argo CD instance cannot get its own
+cluster Secret. Instead, add its namespaces to the existing team's
+RoleBindings and <code>namespaces</code> list, or give it a separate
+Argo CD instance.</p>
+<h2 id="argo-cd-side">Argo CD side</h2>
+<p>The Argo CD team needs three objects in the Argo CD namespace
+(<code>argocd</code> by default): a cluster Secret, one
+<code>argocd-cm</code> setting, and an AppProject. Nothing is installed
+on the OpenShift cluster: Application and AppProject objects live only
+where Argo CD runs.</p>
+<p><strong>1. Get the filled-in Secret.</strong> Step 7 of the procedure
+writes it with the token and <code>caData</code> already in place. The
+YAML below shows its shape.</p>
+<p><strong>2. Cluster Secret.</strong> Setting <code>namespaces</code>
+makes Argo CD ignore cluster-level resources unless
+<code>clusterResources</code> is <code>"true"</code> (<a
+href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">Argo
+CD declarative setup</a>).</p>
+<div class="sourceCode" id="cb12"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> v1</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> Secret</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> cluster-&lt;cluster&gt;-&lt;team&gt;</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">namespace</span><span class="kw">:</span><span class="at"> argocd</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">labels</span><span class="kw">:</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">argocd.argoproj.io/secret-type</span><span class="kw">:</span><span class="at"> cluster</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="fu">type</span><span class="kw">:</span><span class="at"> Opaque</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="fu">stringData</span><span class="kw">:</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> &lt;cluster&gt;-&lt;team&gt;</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">server</span><span class="kw">:</span><span class="at"> https://api.&lt;cluster&gt;.&lt;domain&gt;:6443</span></span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">namespaces</span><span class="kw">:</span><span class="at"> app-team-a,app-team-b</span></span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">clusterResources</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;false&quot;</span></span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a><span class="fu">  config</span><span class="kw">: </span><span class="ch">|</span></span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a>    {</span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a>      &quot;bearerToken&quot;: &quot;&lt;TOKEN&gt;&quot;,</span>
+<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a>      &quot;tlsClientConfig&quot;: {</span>
+<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a>        &quot;insecure&quot;: false,</span>
+<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a>        &quot;caData&quot;: &quot;&lt;CADATA&gt;&quot;</span>
+<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a>      }</span>
+<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a>    }</span></code></pre></div>
+<p>Fallback without the CA: <code>"insecure": true</code> and remove
+<code>caData</code>. The Kubernetes client rejects a config that sets
+both.</p>
+<p><strong>3. <code>argocd-cm</code>: respect RBAC.</strong> By default
+Argo CD watches every resource type it discovers. With
+<code>resource.respectRBAC</code> set, it skips types whose
+<code>list</code> call is forbidden; <code>strict</code> also confirms
+with a SelfSubjectAccessReview (<a
+href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">Argo
+CD declarative setup</a>). Without it, a type the <code>admin</code>
+role cannot list (for example an operator CRD) breaks the cluster cache.
+Red Hat describes the same failure for a Route the role could not watch
+(<a
+href="https://issues.redhat.com/browse/GITOPS-5955">GITOPS-5955</a>).</p>
+<div class="sourceCode" id="cb13"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># argocd-cm, data:</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">resource.respectRBAC</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;normal&quot;</span></span></code></pre></div>
+<p>This setting applies to every cluster that Argo CD manages, so the
+Argo CD owners must agree to it.</p>
+<p><strong>4. AppProject.</strong> Pin Applications to this cluster's
+namespaces and deny all cluster-scoped kinds.</p>
+<div class="sourceCode" id="cb14"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> argoproj.io/v1alpha1</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> AppProject</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> &lt;team&gt;-&lt;cluster&gt;</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">namespace</span><span class="kw">:</span><span class="at"> argocd</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="fu">spec</span><span class="kw">:</span></span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">sourceRepos</span><span class="kw">:</span></span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> https://&lt;ben-gitlab&gt;/&lt;group&gt;/&lt;repo&gt;.git</span></span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">destinations</span><span class="kw">:</span></span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">server</span><span class="kw">:</span><span class="at"> https://api.&lt;cluster&gt;.&lt;domain&gt;:6443</span></span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">namespace</span><span class="kw">:</span><span class="at"> app-team-a</span></span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">server</span><span class="kw">:</span><span class="at"> https://api.&lt;cluster&gt;.&lt;domain&gt;:6443</span></span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">namespace</span><span class="kw">:</span><span class="at"> app-team-b</span></span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">clusterResourceWhitelist</span><span class="kw">:</span><span class="at"> </span><span class="kw">[]</span></span></code></pre></div>
+<p><strong>5. Many namespaces.</strong> With <code>namespaces</code>
+set, Argo CD opens a separate list/watch per namespace. A long list can
+exceed the API server's idle connection limit; raise
+<code>ARGOCD_K8S_CLIENT_MAX_IDLE_CONNECTIONS</code> on the application
+controller (<a
+href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">Argo
+CD declarative setup</a>).</p>
+<h2 id="openshift-specific-gotchas">OpenShift-specific gotchas</h2>
+<p>Argo CD treats the cluster as plain Kubernetes, but OpenShift
+admission and the namespace-only <code>admin</code> role still apply.
+Anything below that Argo CD cannot do stays with cluster admins.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Area</th>
+<th>What happens</th>
+<th>Who handles it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SCCs</td>
+<td>Pods get a UID, GID and SELinux labels from the namespace's
+allocated range (<a
+href="https://www.redhat.com/en/blog/a-guide-to-openshift-and-uids">Red
+Hat blog</a>). The default <code>restricted-v2</code> SCC drops all
+capabilities and sets the seccomp profile to
+<code>runtime/default</code> (<a
+href="https://docs.okd.io/4.22/authentication/managing-security-context-constraints.html">OKD
+docs</a>). Images that need root or a fixed UID fail.</td>
+<td>App teams fix images; cluster admins grant an SCC to an app's
+ServiceAccount if approved. Argo CD cannot grant SCC use because its
+token lacks it</td>
+</tr>
+<tr class="even">
+<td>Namespaces</td>
+<td>Namespaces are cluster-scoped, so Argo CD cannot create, label or
+annotate them. Do not use the <code>CreateNamespace=true</code> sync
+option</td>
+<td>Cluster admins create namespaces and set Pod Security labels</td>
+</tr>
+<tr class="odd">
+<td>ResourceQuota / LimitRange</td>
+<td>The <code>admin</code> role can read these but not create or change
+them</td>
+<td>Cluster admins</td>
+</tr>
+<tr class="even">
+<td>Cluster-scoped kinds</td>
+<td>CRDs, ClusterRoles, webhooks, operator installs: denied by
+<code>clusterResources: "false"</code> and the AppProject. Apps that use
+custom resources need their CRDs installed first</td>
+<td>Cluster admins, outside this Argo CD instance</td>
+</tr>
+<tr class="odd">
+<td>Roles and RoleBindings</td>
+<td>Argo CD can create them in its namespaces, but Kubernetes refuses
+any grant beyond what <code>admin</code> already holds</td>
+<td>App manifests stay within <code>admin</code></td>
+</tr>
+<tr class="even">
+<td>Routes</td>
+<td>Routes are namespaced and covered by <code>admin</code>, so Argo CD
+can manage them. Wildcard ingress cert and Route TLS stay as today</td>
+<td>No change</td>
+</tr>
+<tr class="odd">
+<td>Operator CRDs in the namespace</td>
+<td>Types <code>admin</code> cannot list are skipped once
+<code>resource.respectRBAC</code> is set; without it they break the
+cluster sync</td>
+<td>Argo CD team sets <code>respectRBAC</code></td>
+</tr>
+<tr class="even">
+<td>OpenShift upgrades</td>
+<td>Check that <code>&lt;team&gt;-argocd-manager-token</code> still
+exists and the kubeconfig still authenticates
+(<code>source env.sh</code>, rerun step 6)</td>
+<td>Our team, after each upgrade</td>
+</tr>
+<tr class="odd">
+<td>API certificate changes</td>
+<td>A new API cert from the same root keeps working; a new root CA or an
+issuer outside the bundle breaks TLS</td>
+<td>Our team updates <code>caData</code> before the change</td>
+</tr>
+</tbody>
+</table>
+<h2 id="operations">Operations</h2>
+<p>Day-two work is mostly adding namespaces and replacing the token.
+Neither needs a new ServiceAccount.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Task</th>
+<th>Steps (in the working folder, after <code>source env.sh</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Add a namespace</td>
+<td>Create the namespace, add it to <code>NAMESPACES</code> in
+<code>env.sh</code>, <code>source env.sh</code>, then rerun steps 3, 6
+and 7. Send the new cluster Secret to the Argo CD team and have them add
+the namespace to the AppProject <code>destinations</code>. The token
+does not change</td>
+</tr>
+<tr class="even">
+<td>Remove a namespace</td>
+<td>The Argo CD team removes it from the cluster Secret and the
+AppProject first. Then
+<code>oc -n &lt;ns&gt; delete rolebinding &lt;team&gt;-argocd-manager-admin</code>
+and remove it from <code>NAMESPACES</code> in <code>env.sh</code></td>
+</tr>
+<tr class="odd">
+<td>Rotate the token</td>
+<td><code>oc -n kube-system delete secret &lt;team&gt;-argocd-manager-token</code>,
+then rerun step 2 (recreates the Secret with a new token) and steps 5–7.
+The old token stops working when the Secret is deleted, so send the new
+cluster Secret straight away</td>
+</tr>
+<tr class="even">
+<td>Update the CA</td>
+<td>Rerun steps 4–7 and send the new cluster Secret</td>
+</tr>
+<tr class="odd">
+<td>Revoke all access</td>
+<td><code>oc delete -f 03-rolebindings.yaml -f 02-token-secret.yaml -f 01-serviceaccount.yaml</code>;
+the Argo CD team deletes the cluster Secret</td>
+</tr>
+<tr class="even">
+<td>After an OpenShift upgrade</td>
+<td>Rerun step 6</td>
+</tr>
+</tbody>
+</table>
+<h3 id="troubleshooting">Troubleshooting</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>x509: certificate signed by unknown authority</code></td>
+<td>Root or intermediate missing from <code>caData</code></td>
+<td><code>./get-api-ca.sh "$API_URL" check.pem</code> and compare its
+issuers with <code>ca.pem</code></td>
+</tr>
+<tr class="even">
+<td><code>x509: certificate is valid for ..., not ...</code></td>
+<td><code>server</code> uses an IP or <code>api-int</code>, not the name
+on the cert</td>
+<td>Use
+<code>https://api.&lt;cluster&gt;.&lt;domain&gt;:6443</code></td>
+</tr>
+<tr class="odd">
+<td><code>401 Unauthorized</code></td>
+<td>Token Secret deleted or regenerated</td>
+<td><code>oc -n kube-system get secret &lt;team&gt;-argocd-manager-token</code></td>
+</tr>
+<tr class="even">
+<td><code>... is forbidden: User "system:serviceaccount:kube-system:&lt;team&gt;-argocd-manager" cannot ...</code></td>
+<td>Namespace missing a RoleBinding, or a cluster-scoped kind in the
+app</td>
+<td><code>oc auth can-i --as=system:serviceaccount:kube-system:&lt;team&gt;-argocd-manager &lt;verb&gt; &lt;kind&gt; -n &lt;ns&gt;</code></td>
+</tr>
+<tr class="odd">
+<td>Cluster shows a sync or cache error for a resource type</td>
+<td><code>respectRBAC</code> not set, or the type is cluster-scoped</td>
+<td>Confirm <code>resource.respectRBAC</code> in
+<code>argocd-cm</code></td>
+</tr>
+<tr class="even">
+<td>Pods rejected, or crash on file permissions</td>
+<td>Image needs root or a fixed UID under
+<code>restricted-v2</code></td>
+<td><code>oc -n &lt;ns&gt; get pod &lt;pod&gt; -o jsonpath='{.metadata.annotations.openshift\.io/scc}'</code>;
+fix the image or request an SCC</td>
+</tr>
+<tr class="odd">
+<td>Dial timeout</td>
+<td>Firewall or DNS on the BEN</td>
+<td>From an Argo CD pod:
+<code>curl -k https://api.&lt;cluster&gt;.&lt;domain&gt;:6443/version</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="sources">Sources</h2>
+<ul>
+<li><a
+href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">Argo
+CD: Declarative setup (cluster Secrets, respectRBAC)</a></li>
+<li><a
+href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_cluster_add/">Argo
+CD: argocd cluster add (--namespace, --cluster-resources)</a></li>
+<li><a
+href="https://argo-cd.readthedocs.io/en/stable/operator-manual/security/">Argo
+CD: Security (argocd-manager account, token rotation)</a></li>
+<li><a href="https://github.com/argoproj/argo-cd/issues/5275">argo-cd
+#5275: several cluster entries for one API URL</a></li>
+<li><a href="https://issues.redhat.com/browse/GITOPS-5955">Red Hat
+GITOPS-5955: respectRBAC background</a></li>
+<li><a
+href="https://devopscube.com/configure-multiple-kubernetes-clusters-argo-cd/">devopscube:
+Configure multiple Kubernetes clusters in Argo CD</a></li>
+<li><a
+href="https://guifreelife.com/blog/2025/04/09/Kubeconfig-for-OpenShift-Service-Accounts/">guifreelife:
+Kubeconfig for OpenShift service accounts</a></li>
+<li><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.16/html/authentication_and_authorization/understanding-and-creating-service-accounts">Red
+Hat: Understanding and creating service accounts (4.16)</a></li>
+<li><a
+href="https://v1-29.docs.kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin">Kubernetes
+1.29: Managing service accounts (auto-generated vs manual
+tokens)</a></li>
+<li><a
+href="https://v1-30.docs.kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin">Kubernetes
+1.30: Managing service accounts (manual token Secrets)</a></li>
+<li><a href="https://issues.redhat.com/browse/OCPBUGS-54213">Red Hat
+OCPBUGS-54213: token Secret removal on 4.16 upgrade</a></li>
+<li><a
+href="https://www.redhat.com/en/blog/a-guide-to-openshift-and-uids">Red
+Hat blog: A guide to OpenShift and UIDs</a></li>
+<li><a
+href="https://docs.okd.io/4.22/authentication/managing-security-context-constraints.html">OKD:
+Managing security context constraints</a></li>
+</ul>
+</body>
+</html>
