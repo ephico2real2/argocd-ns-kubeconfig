@@ -85,6 +85,27 @@ wait_exists() {   # seconds, kubectl args...
   return 1
 }
 
+# One curl from a throwaway pod, read from its logs. `kubectl run --rm -i` can lose the
+# output when the pod ends before the attach connects; waiting for the pod and then
+# reading its log does not. Tries up to 3 times; prints the body (or nothing).
+pod_curl() {   # hub|tgt, curl args...
+  local ctx="$1"; shift
+  local name try body=""
+  for try in 1 2 3; do
+    name="curl-$$-$try"
+    "$ctx" run "$name" --restart=Never --image="$CURL_IMAGE" -- curl -s -m 10 "$@" >/dev/null 2>&1 || true
+    for _ in $(seq 1 60); do   # until the pod ends, either way (2 minutes at most)
+      case "$("$ctx" get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null)" in Succeeded|Failed) break ;; esac
+      sleep 2
+    done
+    body="$("$ctx" logs "pod/$name" 2>/dev/null || true)"
+    "$ctx" delete pod "$name" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+    [ -n "$body" ] && break
+    sleep 5
+  done
+  printf '%s' "$body"
+}
+
 # ---------------------------------------------------------------------------
 stage_up() {
   log "up: $HUB and $TARGET"
@@ -131,8 +152,7 @@ stage_onboard() {
   local api_url code
   api_url="$(target_api_url)"
   echo "API_URL=$api_url"
-  code="$(hub run nettest-$$ --rm -i --restart=Never --quiet --image="$CURL_IMAGE" -- \
-          curl -sk -o /dev/null -w '%{http_code}' "$api_url/version" 2>/dev/null || true)"
+  code="$(pod_curl hub -k -o /dev/null -w '%{http_code}' "$api_url/version")"
   if [[ "$code" =~ (200|401|403) ]]; then pass "$HUB pods reach the $TARGET API ($code)"
   else fail "$HUB pods reach the $TARGET API (got '$code')"; return 1; fi
 
@@ -226,8 +246,7 @@ EOF
   else fail "$APP Healthy"; fi
 
   local body
-  body="$(tgt run hello-curl-$$ --rm -i --restart=Never --quiet --image="$CURL_IMAGE" -- \
-          curl -s -m 10 "http://${APP}.app-team-a.svc:8080/" 2>/dev/null || true)"
+  body="$(pod_curl tgt "http://${APP}.app-team-a.svc:8080/")"
   if echo "$body" | grep -q 'Hello, world from Argo CD'; then pass "$APP answers on its Service: \"$(echo "$body" | tr -d '\r\n')\""
   else fail "$APP answers on its Service (got '${body}')"; fi
 
