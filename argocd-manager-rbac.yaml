@@ -1,0 +1,63 @@
+# Namespace-scoped <team>-argocd-manager for an external Argo CD (example team: team1).
+# Regenerate for your team/namespaces: ./make-argocd-kubeconfig.sh -t <team> -n ns1,ns2 --render
+# Step 1: ServiceAccount used by the external Argo CD
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: team1-argocd-manager
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: team1-argocd-manager
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: team1
+---
+# Step 2: manually created token Secret. The token does not expire and is not
+# subject to auto-generated-token cleanup. Delete this Secret to revoke it.
+# Do NOT list it under the ServiceAccount's .secrets field.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: team1-argocd-manager-token
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: team1-argocd-manager
+  labels:
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: team1
+type: kubernetes.io/service-account-token
+---
+# Step 3: 'admin' in namespace app-team-a only (ClusterRole referenced by a namespaced RoleBinding)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team1-argocd-manager-admin
+  namespace: app-team-a
+  labels:
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: team1
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+- kind: ServiceAccount
+  name: team1-argocd-manager
+  namespace: kube-system
+---
+# Step 3: 'admin' in namespace app-team-b only (ClusterRole referenced by a namespaced RoleBinding)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team1-argocd-manager-admin
+  namespace: app-team-b
+  labels:
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: team1
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+- kind: ServiceAccount
+  name: team1-argocd-manager
+  namespace: kube-system

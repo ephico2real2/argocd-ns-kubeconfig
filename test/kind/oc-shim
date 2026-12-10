@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Test-only stand-in for `oc` on kind clusters: everything goes to kubectl,
+# except `whoami`, which becomes `kubectl auth whoami`.
+args=(); prev=""
+for a in "$@"; do
+  if [ "$a" = "whoami" ] && [ "$prev" != "auth" ]; then
+    args+=(auth whoami -o 'jsonpath={.status.userInfo.username}')
+  else
+    args+=("$a")
+  fi
+  prev="$a"
+done
+exec kubectl "${args[@]}"

@@ -1,0 +1,3 @@
+test/kind/out/
+kubeconfig-*
+argocd-cluster-*.yaml
