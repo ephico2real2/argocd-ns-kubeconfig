@@ -1,5 +1,6 @@
 # Diagram pages (docs/diagrams/<slug>/source.html) are checked by diagram-kit's own job, and rendered to the PNGs the
-# documents embed. The PNGs come back as an artifact; a person looks at them and commits them beside the page.
+# documents embed. On main the render job commits changed PNGs beside the page (a push made with the workflow's own
+# token starts no new run); on any other ref they come back as an artifact. Look at the PNGs after each render.
 name: diagrams
 
 on:
@@ -19,8 +20,11 @@ jobs:
       kit: v0.2.6
 
   render:
+    needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: write          # only to commit the rendered PNGs on main
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -31,8 +35,16 @@ jobs:
           python -m pip install "diagram-kit @ git+https://github.com/ephico2real2/diagram-kit@v0.2.6"
           python -m playwright install --with-deps chromium
       - name: Render two-cluster-reference
-        run: diagram-render docs/diagrams/two-cluster-reference/source.html out/two-cluster-reference setup,runtime
+        run: diagram-render docs/diagrams/two-cluster-reference/source.html docs/diagrams/two-cluster-reference setup,runtime
       - uses: actions/upload-artifact@v4
         with:
           name: diagrams-png
-          path: out/
+          path: docs/diagrams/**/*.light.png
+      - name: Commit the PNGs on main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git add docs/diagrams
+          if git diff --cached --quiet; then echo "PNGs unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Render diagrams for ${GITHUB_SHA::7}"
+          git push origin HEAD:main
