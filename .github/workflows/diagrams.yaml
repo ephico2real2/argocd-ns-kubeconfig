@@ -1,0 +1,38 @@
+# Diagram pages (docs/diagrams/<slug>/source.html) are checked by diagram-kit's own job, and rendered to the PNGs the
+# documents embed. The PNGs come back as an artifact; a person looks at them and commits them beside the page.
+name: diagrams
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - docs/diagrams/**
+      - .github/workflows/diagrams.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ephico2real2/diagram-kit/.github/workflows/check-diagrams.yml@v0.2.6
+    with:
+      kit: v0.2.6
+
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install diagram-kit v0.2.6 and its Chromium
+        run: |
+          python -m pip install "diagram-kit @ git+https://github.com/ephico2real2/diagram-kit@v0.2.6"
+          python -m playwright install --with-deps chromium
+      - name: Render two-cluster-reference
+        run: diagram-render docs/diagrams/two-cluster-reference/source.html out/two-cluster-reference setup,runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagrams-png
+          path: out/
