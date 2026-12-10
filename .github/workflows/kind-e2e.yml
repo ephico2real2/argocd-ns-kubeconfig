@@ -1,24 +1,22 @@
 name: kind e2e (external Argo CD, namespace-scoped)
 
 on:
+  # Manual only: argocd-two-clusters.yaml runs the same test stage by stage on every push.
   workflow_dispatch:
     inputs:
       argocd_version:
         description: "Argo CD version (git ref of argoproj/argo-cd, e.g. stable or v3.1.0)"
         default: stable
-  push:
-    paths:
-      - RUNBOOK.md
-      - make-argocd-kubeconfig.sh
-      - test/kind/**
-      - .github/workflows/kind-e2e.yml
+
+permissions:
+  contents: read
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install kind
         uses: helm/kind-action@v1
@@ -28,7 +26,8 @@ jobs:
       - name: Run runbook on two kind clusters
         env:
           ARGOCD_VERSION: ${{ github.event.inputs.argocd_version || 'stable' }}
-        run: ./test/kind/run.sh
+          GIT_TOKEN: ${{ github.token }}
+        run: ./test/kind/run.sh all
 
       # Report and logs only: out/work holds tokens and kubeconfigs, so it is never uploaded.
       - name: Upload report

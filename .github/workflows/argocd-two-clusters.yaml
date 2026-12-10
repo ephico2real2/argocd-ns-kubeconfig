@@ -1,0 +1,74 @@
+# Two kind clusters, one step per stage, the way the cilium lab's lab-spike-kind.yaml brings up poc1 and poc2
+# (without Cilium or ClusterMesh: kind's default networking is enough here).
+#   argocd-hub-cluster  runs Argo CD, standing in for the external Argo CD
+#   deploy-hub-cluster  stands in for OpenShift; Argo CD deploys hello-world into it with the namespace-scoped token
+# Each step is a stage of test/kind/run.sh, so a red step names the stage that broke.
+name: argocd two clusters (kind)
+
+on:
+  workflow_dispatch:
+    inputs:
+      argocd_version:
+        description: Argo CD version (a git ref of argoproj/argo-cd, e.g. stable or v3.1.0)
+        default: stable
+  push:
+    paths:
+      - RUNBOOK.md
+      - make-argocd-kubeconfig.sh
+      - apps/**
+      - clusters/kind/**
+      - test/kind/**
+      - .github/workflows/argocd-two-clusters.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  argocd-hub-to-deploy-hub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ARGOCD_VERSION: ${{ inputs.argocd_version || 'stable' }}
+      GIT_TOKEN: ${{ github.token }}     # read-only: lets Argo CD pull apps/hello-world from this private repo
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: kind and kubectl
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Two clusters — argocd-hub-cluster and deploy-hub-cluster
+        run: test/kind/run.sh up
+
+      - name: Argo CD in argocd-hub-cluster
+        run: test/kind/run.sh argocd
+
+      - name: Runbook steps 1-7 against deploy-hub-cluster (from RUNBOOK.md)
+        run: test/kind/run.sh onboard
+
+      - name: Register deploy-hub-cluster, deploy hello-world, check namespace scoping
+        run: test/kind/run.sh deploy
+
+      - name: TLS — wrong CA rejected; CA file, CA from URL, insecure all work
+        run: test/kind/run.sh tls
+
+      - name: Diagnostics
+        if: failure()
+        run: test/kind/run.sh diag
+
+      - name: Report
+        if: always()
+        run: cat test/kind/out/report.txt || true
+
+      # Report and logs only: test/kind/out/work holds tokens and kubeconfigs, so it is never uploaded.
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: argocd-two-clusters-report
+          path: |
+            test/kind/out/report.txt
+            test/kind/out/harness.log
+            test/kind/out/controller.log
+          if-no-files-found: ignore

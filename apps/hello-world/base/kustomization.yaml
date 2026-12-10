@@ -1,0 +1,10 @@
+# hello-world: the sample app Argo CD deploys into a managed namespace.
+# Runs as non-root on port 8080 with all capabilities dropped, so it fits
+# OpenShift's restricted-v2 SCC as well as kind. On the BEN, point the image at
+# the SRES mirror with an `images:` entry in an overlay.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml

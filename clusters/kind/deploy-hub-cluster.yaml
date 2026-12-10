@@ -1,0 +1,11 @@
+# clusters/kind/deploy-hub-cluster.yaml — the cluster Argo CD deploys into, standing in for OpenShift.
+# Argo CD reaches its API on the "kind" Docker network at the control-plane node's address, port 6443;
+# kind's API certificate covers that address.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: deploy-hub-cluster
+networking:
+  podSubnet: "10.40.0.0/16"
+  serviceSubnet: "10.41.0.0/16"
+nodes:
+  - role: control-plane

@@ -1,0 +1,11 @@
+# OpenShift: the base plus an edge-terminated Route on the cluster's wildcard
+# ingress certificate. Routes are namespaced, so the namespace-scoped admin
+# token can manage them. Uncomment `images` to pull from the SRES mirror.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - route.yaml
+# images:
+#   - name: docker.io/nginxinc/nginx-unprivileged
+#     newName: <sres-registry>/nginxinc/nginx-unprivileged
