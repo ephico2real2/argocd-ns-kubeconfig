@@ -41,12 +41,12 @@ RUNNER (CI or your Mac)            ARGOCD-HUB-CLUSTER                 DEPLOY-HUB
 |---|---|---|
 | ① | `test/kind/run.sh up` | creates both clusters; creates `app-team-a`, `app-team-b` and `other-ns` in `deploy-hub-cluster` |
 | ② | `test/kind/run.sh argocd` | installs Argo CD in `argocd-hub-cluster`; sets `resource.respectRBAC: normal`; adds a repository Secret with a read-only token for this private repo |
-| ③ | `RUNBOOK.md` steps 1–3 | in `deploy-hub-cluster`: ServiceAccount `team1-argocd-manager` and its token Secret in `kube-system`, a RoleBinding to `admin` in each target namespace |
-| ④ | `RUNBOOK.md` steps 4–7 | nothing in either cluster: reads the token and CA, writes the kubeconfig and the cluster Secret locally |
+| ③ | `manual-runbook.md` steps 1–3 | in `deploy-hub-cluster`: ServiceAccount `team1-argocd-manager` and its token Secret in `kube-system`, a RoleBinding to `admin` in each target namespace |
+| ④ | `manual-runbook.md` steps 4–7 | nothing in either cluster: reads the token and CA, writes the kubeconfig and the cluster Secret locally |
 | ⑤ | `test/kind/run.sh deploy` | in `argocd-hub-cluster`: the cluster Secret, AppProject `team1-deploy-hub-cluster`, and the Applications `hello-world` and `forbidden-probe` |
 
 Steps ③ and ④ are not a copy of the runbook: `test/kind/extract-steps.py` takes the bash blocks out of
-`RUNBOOK.md` and the test runs them as written, so a change to the runbook is tested too.
+`manual-runbook.md` and the test runs them as written, so a change to the runbook is tested too.
 
 ## How Argo CD deploys into the second cluster
 
@@ -129,7 +129,7 @@ checks with Argo CD v3.6.6:
 | the runner as kind admin | `oc login` as a cluster admin |
 
 kind cannot show OpenShift's SCCs, Routes, the corporate certificate chain, or what happens to the token Secret
-across OpenShift upgrades; `RUNBOOK.md` covers those.
+across OpenShift upgrades; `manual-runbook.md` covers those.
 
 ## Diagram sources
 
@@ -145,4 +145,4 @@ python3 -m venv .venv
 
 `.github/workflows/diagrams.yaml` runs the kit's checks on every page and renders the PNGs as an artifact. The
 page, the PNGs and the text versions in this document change together, in one commit. The figures were drawn from
-`test/kind/run.sh`, `RUNBOOK.md` and the CI run above.
+`test/kind/run.sh`, `manual-runbook.md` and the CI run above.

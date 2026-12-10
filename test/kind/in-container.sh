@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs runbook steps 1-7 (extracted from RUNBOOK.md) against the target kind
+# Runs runbook steps 1-7 (extracted from manual-runbook.md) against the target kind
 # cluster, from a container on the "kind" Docker network, so the same API URL
 # works here and from the Argo CD pods in the hub cluster.
 #

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>External Argo CD ��� OpenShift runbook</title>
+  <title>External Argo CD ��� OpenShift: manual runbook</title>
   <style>
     html {
       color: #1a1a1a;
@@ -253,11 +253,16 @@
     a { color: #4493f8; }
   }
   </style>
-  </head>
+</head>
 <body>
-<h1 id="external-argo-cd--openshift-namespace-scoped-runbook">External
-Argo CD → OpenShift (namespace-scoped) runbook</h1>
-<p>Last updated: 2026-12-09</p>
+<h1
+id="external-argo-cd--openshift-namespace-scoped-manual-runbook">External
+Argo CD → OpenShift (namespace-scoped): manual runbook</h1>
+<p>Last updated: 2026-12-10</p>
+<p>This runbook does every step by hand, so each command can be read
+before it runs. The same steps run in one command with
+<code>make-argocd-kubeconfig.sh</code>; see <a
+href="README.md">README.md</a>.</p>
 <h2 id="summary">Summary</h2>
 <p>The external open-source Argo CD manages this OpenShift cluster as a
 plain Kubernetes cluster. It connects with a bearer token for one
@@ -313,8 +318,8 @@ failing the cluster sync</td>
 </table>
 <p>Follow <strong>Procedure</strong> below: every file is created inline
 with <code>cat &lt;&lt;EOF</code>. Steps 1–7 also run in one go with
-<code>./make-argocd-kubeconfig.sh -t &lt;team&gt; -n ns1,ns2</code> (in
-this folder; see <code>README.md</code>).</p>
+<code>./make-argocd-kubeconfig.sh -t &lt;team&gt; -n ns1,ns2</code> (see
+<a href="README.md">README.md</a>).</p>
 <h2 id="how-it-works">How it works</h2>
 <figure style="margin:1em 0"><svg viewBox="0 0 760 392" role="img" aria-label="Argo CD can act only in the namespaces bound to the team argocd-manager" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;max-width:900px" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">
 <defs><marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>

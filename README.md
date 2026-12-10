@@ -1,47 +1,164 @@
-# Namespace-scoped kubeconfig for an external Argo CD (OpenShift as plain Kubernetes)
+# Namespace-scoped access for an external Argo CD on OpenShift
 
-The step-by-step procedure lives in the runbook doc. This script runs the same
-steps 1-7 in one go.
+An open-source Argo CD outside our OpenShift cluster manages apps in it as if it were plain Kubernetes. This repo
+gives that Argo CD one ServiceAccount token with `admin` in the namespaces we choose, and nothing else: no
+cluster-admin, no ClusterRoleBinding, nothing of Argo CD installed on our cluster.
 
-How the two test clusters relate, where Argo CD runs and how it deploys into the second cluster:
-[docs/REFERENCE-ARCHITECTURE.md](docs/REFERENCE-ARCHITECTURE.md).
+| What | Use it to |
+|---|---|
+| [`make-argocd-kubeconfig.sh`](make-argocd-kubeconfig.sh) | do everything in one command: the ServiceAccount, token, RoleBindings, CA, kubeconfig, checks and the Argo CD cluster Secret (this page) |
+| [`manual-runbook.md`](manual-runbook.md) ([`.html`](manual-runbook.html)) | do the same steps by hand, one command at a time; also the Argo CD side, OpenShift gotchas and troubleshooting |
+| [`docs/REFERENCE-ARCHITECTURE.md`](docs/REFERENCE-ARCHITECTURE.md) | see how the two clusters relate, where Argo CD runs and how it deploys into the other cluster |
+| [`argocd-manager-rbac.yaml`](argocd-manager-rbac.yaml) | read or apply the objects the script creates (example team `team1`) |
+| `apps/hello-world/` | deploy a sample app that fits OpenShift's `restricted-v2` SCC |
+| `test/kind/` | test all of it on two kind clusters, locally or in CI |
 
-| Object | Where | Purpose |
+## make-argocd-kubeconfig.sh
+
+### What it does
+
+Run as a cluster admin, it goes through seven steps and prints each one:
+
+| Step | What happens | Changes the cluster? |
 |---|---|---|
-| ServiceAccount `<team>-argocd-manager` | kube-system | Identity Argo CD uses |
-| Secret `<team>-argocd-manager-token` (type `kubernetes.io/service-account-token`) | kube-system | Long-lived token (manually created, no expiry) |
-| RoleBinding `<team>-argocd-manager-admin` -> ClusterRole `admin` | each target namespace | Admin in that namespace only |
+| 1 | ServiceAccount `<team>-argocd-manager` in `kube-system` | yes |
+| 2 | token Secret `<team>-argocd-manager-token`, type `kubernetes.io/service-account-token`: the token never expires and is revoked by deleting the Secret | yes |
+| 3 | RoleBinding `<team>-argocd-manager-admin` to ClusterRole `admin` in each namespace you list | yes |
+| 4 | the CA for the API's certificate: pulled from the API URL, read from a file, or skipped | no |
+| 5 | the kubeconfig: token plus CA (or `insecure-skip-tls-verify`) | no |
+| 6 | checks the kubeconfig: TLS, identity, allowed and denied actions | no |
+| 7 | the Argo CD cluster Secret, filled in, for the Argo CD team | no |
+
+Steps 1-3 use `oc apply`, so running the script again is safe: it changes nothing that is already right, and the
+token stays the same.
+
+### Before you run it
+
+- `oc login` to the cluster as a cluster admin. The script uses your current context, and its API URL unless you
+  pass `-s`.
+- The target namespaces exist. The script stops if one is missing; Argo CD cannot create namespaces in this design.
+- `oc`, `base64`, and `openssl` (for the CA-from-URL mode) on your workstation. To use `kubectl`, set `KUBECTL=kubectl`.
+- The API URL is the hostname on the API's certificate, `https://api.<cluster>.<domain>:6443`, never an IP or `api-int`.
+
+### Run it
+
+Pick the CA mode that matches how you trust the API's certificate:
 
 ```bash
-oc login https://api.<cluster>.<domain>:6443        # cluster admin
+oc login https://api.<cluster>.<domain>:6443          # as a cluster admin
 
-# CA pulled from the API URL itself (default)
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b -s https://api.<cluster>.<domain>:6443
+# Recommended: the corporate root CA (+ intermediates) as a PEM file
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+  -s https://api.<cluster>.<domain>:6443 --ca-file ./ca.pem
 
-# CA from a file (corporate root + intermediates)
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --ca-file ./ca.pem
+# Default: pull the CA chain from the API URL itself (confirm the fingerprints it prints with the PKI team)
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+  -s https://api.<cluster>.<domain>:6443
 
-# No CA
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --insecure
-
-# Print the manifests only
-./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --render
+# Fallback: no CA, TLS not verified
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b \
+  -s https://api.<cluster>.<domain>:6443 --insecure
 ```
 
-Outputs (mode 600, both hold the non-expiring token):
-- `kubeconfig-<cluster>-<team>-argocd-manager`
-- `argocd-cluster-<cluster>-<team>.yaml`: the Argo CD cluster Secret, ready for the
-  Argo CD team. Use `--argocd-namespace NS` if Argo CD does not run in `argocd`.
+`manual-runbook.md` step 4B shows where to get `ca.pem`: from the PKI team, or from the cluster's `user-ca-bundle`
+ConfigMap in `openshift-config`.
 
-Setting `CA_FILE=/path/ca.pem` in the environment has the same effect as `--ca-file`.
+### Check the output
 
-Notes
-- `--ca-from-server` keeps the certificates above the API's server cert. If the
-  server does not send its root, the file holds intermediates only: it works, but
-  add the corporate root before the intermediate rotates. Confirm the printed
-  fingerprints with the PKI team.
-- A kubeconfig can't carry both a CA and `insecure-skip-tls-verify`.
-- Argo CD keys clusters by API URL: one cluster Secret per cluster per Argo CD instance.
+Step 6 prints one line per check. Every line must say `ok`:
+
+```text
+== Step 6: verify
+>> TLS + token OK
+>> Authenticated as: system:serviceaccount:kube-system:team1-argocd-manager
+   ok    create deployments.apps in app-team-a         -> yes
+   ok    delete secrets in app-team-a                  -> yes
+   ok    create deployments.apps in app-team-b         -> yes
+   ok    delete secrets in app-team-b                  -> yes
+   ok    list pods in all namespaces                   -> no
+   ok    create clusterroles (cluster-scope)           -> no
+   ok    create namespaces                             -> no
+```
+
+A `WARN` line means the token can do more, or less, than intended. The script still finishes, so stop there and fix
+the RoleBindings before handing anything over. A TLS error in step 6 ends the script with the `openssl s_client`
+command that shows who issued the API's certificate.
+
+In the CA-from-URL mode, step 4 also prints what the API sent. "Root CA included" is the good case. "NOTE: the
+server did not send its root" means the file holds only intermediates: it works until the intermediate is replaced,
+so prefer `--ca-file` with the root. "WARNING: only the server cert was sent" means the kubeconfig pins the server
+certificate and breaks when it is renewed.
+
+### Outputs
+
+Both files are written with mode 600 and hold a token that never expires, so treat them as secrets:
+
+| File | For |
+|---|---|
+| `kubeconfig-<cluster>-<team>-argocd-manager` | you, to test access: `oc --kubeconfig <file> get pods -n app-team-a` |
+| `argocd-cluster-<cluster>-<team>.yaml` | the Argo CD team: the cluster Secret, with `server`, `bearerToken`, `caData` (or `insecure: true`), `namespaces` and `clusterResources: "false"` |
+
+### Hand-off to the Argo CD team
+
+Send `argocd-cluster-<cluster>-<team>.yaml` over a secure channel. They also need two settings of their own, both in
+`manual-runbook.md` under **Argo CD side**:
+
+- `resource.respectRBAC: "normal"` in `argocd-cm`, so Argo CD skips resource types the token cannot list;
+- an AppProject whose `destinations` are the same namespaces, with `clusterResourceWhitelist: []`.
+
+If their Argo CD does not run in the `argocd` namespace, pass `--argocd-namespace <ns>` so the Secret lands there.
+
+### Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `-t`, `--team NAME` | required | team name; the ServiceAccount becomes `<team>-argocd-manager` (lowercase, digits, `-`) |
+| `-n`, `--namespaces LIST` | required | comma-separated namespaces Argo CD may manage |
+| `-s`, `--server URL` | current context | the API URL |
+| `--ca-from-server` | yes | pull the CA chain from the API URL |
+| `--ca-file FILE` | | use this PEM file (root + intermediates) |
+| `--insecure` | | no CA; `insecure-skip-tls-verify: true` and `"insecure": true` |
+| `-c`, `--cluster-name NAME` | from the API host | the cluster name in the kubeconfig and the Secret |
+| `-o`, `--out FILE` | `kubeconfig-<cluster>-<team>-argocd-manager` | the kubeconfig path |
+| `--argocd-namespace NS` | `argocd` | where the cluster Secret is applied on the Argo CD side |
+| `--sa-namespace NS` | `kube-system` | where the ServiceAccount lives |
+| `--role CLUSTERROLE` | `admin` | the ClusterRole bound in each namespace |
+| `--render` | | print the manifests for steps 1-3 and change nothing |
+| `--skip-apply` | | steps 1-3 are already applied; run steps 4-7 only |
+
+Each option can also come from the environment: `TEAM`, `NAMESPACES`, `API_SERVER`, `CLUSTER_NAME`, `CA_FILE`,
+`OUT`, `ARGOCD_NS`, `SA_NAMESPACE`, `ROLE`, and `KUBECTL`.
+
+### When someone else applies the objects
+
+Where a change goes through review or GitOps, split the run in two:
+
+```bash
+# 1. print the manifests for review; nothing is changed
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --render > team1-argocd-manager.yaml
+
+# 2. once they are applied, build the kubeconfig and the cluster Secret from what is on the cluster
+./make-argocd-kubeconfig.sh -t team1 -n app-team-a,app-team-b --skip-apply --ca-file ./ca.pem
+```
+
+### Day two
+
+| Task | With the script |
+|---|---|
+| Add a namespace | create it, then run the script again with the full list (`-n app-team-a,app-team-b,app-team-c`). The token does not change; send the new cluster Secret, and have the Argo CD team add the namespace to the AppProject |
+| Remove a namespace | the Argo CD team removes it from the cluster Secret and the AppProject first; then `oc -n <ns> delete rolebinding <team>-argocd-manager-admin`, and leave it out of `-n` from then on |
+| Rotate the token | `oc -n kube-system delete secret <team>-argocd-manager-token`, then run the script again: step 2 recreates the Secret with a new token. The old token stops working at once, so send the new cluster Secret straight away |
+| Update the CA | run with `--skip-apply` and the new `--ca-file`, and send the new cluster Secret |
+| After an OpenShift upgrade | run with `--skip-apply`: step 6 shows the token still works |
+| Revoke all access | `./make-argocd-kubeconfig.sh -t <team> -n <list> --render \| oc delete -f -`; the Argo CD team deletes the cluster Secret |
+
+### Limits
+
+- Argo CD keys a cluster by its API URL, so one Argo CD instance holds one cluster Secret per cluster. A second team on
+  the same cluster and the same Argo CD shares the first team's account (add its namespaces to `-n`), or gets its own
+  Argo CD instance.
+- SCCs, Routes and the token Secret across OpenShift upgrades are in `manual-runbook.md`, under **OpenShift-specific
+  gotchas**.
 
 ## Sample app: hello-world
 
@@ -65,7 +182,7 @@ Two kind clusters, from `clusters/kind/`:
 |---|---|
 | `up` | both clusters and the target namespaces |
 | `argocd` | Argo CD with `resource.respectRBAC: normal`, plus a repository credential when `GIT_TOKEN` is set |
-| `onboard` | runbook steps 1-7, extracted from `RUNBOOK.md` and run as written, with a CA file, the CA from the API URL, and `INSECURE=true`; the one-shot script |
+| `onboard` | runbook steps 1-7, extracted from `manual-runbook.md` and run as written, with a CA file, the CA from the API URL, and `INSECURE=true`; the one-shot script |
 | `deploy` | hello-world synced into `app-team-a`, Healthy, and answering on its Service; an app aimed at `other-ns` never syncs and creates nothing |
 | `tls` | a wrong `caData` is rejected; the CA-file, CA-from-URL and insecure cluster Secrets each let Argo CD heal a deleted Service |
 

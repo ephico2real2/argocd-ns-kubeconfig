@@ -13,7 +13,7 @@ on:
         default: stable
   push:
     paths:
-      - RUNBOOK.md
+      - manual-runbook.md
       - make-argocd-kubeconfig.sh
       - apps/**
       - clusters/kind/**
@@ -44,7 +44,7 @@ jobs:
       - name: Argo CD in argocd-hub-cluster
         run: test/kind/run.sh argocd
 
-      - name: Runbook steps 1-7 against deploy-hub-cluster (from RUNBOOK.md)
+      - name: Runbook steps 1-7 against deploy-hub-cluster (from manual-runbook.md)
         run: test/kind/run.sh onboard
 
       - name: Register deploy-hub-cluster, deploy hello-world, check namespace scoping

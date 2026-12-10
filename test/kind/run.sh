@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end test of RUNBOOK.md on two kind clusters.
+# End-to-end test of manual-runbook.md on two kind clusters.
 #
 #   argocd-hub-cluster : runs Argo CD (stands in for the external Argo CD)
 #   deploy-hub-cluster : stands in for the OpenShift cluster; namespaces
@@ -9,7 +9,7 @@
 #   all      every stage in order, then delete the clusters (KEEP=1 keeps them)
 #   up       create both clusters from clusters/kind/*.yaml and the target namespaces
 #   argocd   install Argo CD in argocd-hub-cluster (respectRBAC=normal, repo credential)
-#   onboard  runbook steps 1-7, extracted from RUNBOOK.md, against deploy-hub-cluster
+#   onboard  runbook steps 1-7, extracted from manual-runbook.md, against deploy-hub-cluster
 #   deploy   register deploy-hub-cluster with Argo CD, deploy hello-world, check scoping
 #   tls      wrong CA is rejected; CA file, CA from URL and insecure Secrets all work
 #   diag     print Argo CD state and save the controller log
@@ -123,7 +123,7 @@ stage_argocd() {
 }
 
 stage_onboard() {
-  log "onboard: runbook steps 1-7 from RUNBOOK.md against $TARGET"
+  log "onboard: runbook steps 1-7 from manual-runbook.md against $TARGET"
   local api_url code
   api_url="$(target_api_url)"
   echo "API_URL=$api_url"
@@ -132,7 +132,7 @@ stage_onboard() {
   if [[ "$code" =~ (200|401|403) ]]; then pass "$HUB pods reach the $TARGET API ($code)"
   else fail "$HUB pods reach the $TARGET API (got '$code')"; return 1; fi
 
-  python3 "$HERE/extract-steps.py" "$ROOT/RUNBOOK.md" "$OUT/steps"
+  python3 "$HERE/extract-steps.py" "$ROOT/manual-runbook.md" "$OUT/steps"
   kind get kubeconfig --name "$TARGET" --internal > "$OUT/work/admin.kubeconfig"
   docker exec "${TARGET}-control-plane" cat /etc/kubernetes/pki/ca.crt > "$OUT/work/kind-ca.crt"
   cp "$HERE/oc-shim" "$OUT/work/oc"

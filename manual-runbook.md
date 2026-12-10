@@ -1,6 +1,9 @@
-# External Argo CD → OpenShift (namespace-scoped) runbook
+# External Argo CD → OpenShift (namespace-scoped): manual runbook
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
+
+This runbook does every step by hand, so each command can be read before it runs. The same steps run in one
+command with `make-argocd-kubeconfig.sh`; see [README.md](README.md).
 
 ## Summary
 
@@ -15,7 +18,7 @@ The external open-source Argo CD manages this OpenShift cluster as a plain Kuber
 | Argo CD registration | Declarative cluster Secret with `namespaces` set and `clusterResources: "false"` | Argo CD only watches and syncs the listed namespaces |
 | Argo CD watch behaviour | `resource.respectRBAC: normal` in `argocd-cm` | Argo CD skips resource types the token cannot list, instead of failing the cluster sync |
 
-Follow **Procedure** below: every file is created inline with `cat <<EOF`. Steps 1–7 also run in one go with `./make-argocd-kubeconfig.sh -t <team> -n ns1,ns2` (in this folder; see `README.md`).
+Follow **Procedure** below: every file is created inline with `cat <<EOF`. Steps 1–7 also run in one go with `./make-argocd-kubeconfig.sh -t <team> -n ns1,ns2` (see [README.md](README.md)).
 
 ## How it works
 
