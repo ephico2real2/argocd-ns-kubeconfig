@@ -7,6 +7,7 @@ cluster-admin, no ClusterRoleBinding, nothing of Argo CD installed on our cluste
 | What | Use it to |
 |---|---|
 | [`make-argocd-kubeconfig.sh`](make-argocd-kubeconfig.sh) | do everything in one command: the ServiceAccount, token, RoleBindings, CA, kubeconfig, checks and the Argo CD cluster Secret (this page) |
+| [`clusterrole-make-argocd-kubeconfig.sh`](clusterrole-make-argocd-kubeconfig.sh) | the same script, binding ClusterRole `cluster-admin` by RoleBinding in each namespace instead of `admin` + read-all: every verb on every namespaced type in those namespaces only, nothing cluster-scoped; pods there may use any SCC |
 | [`manual-runbook.md`](manual-runbook.md) ([`.html`](manual-runbook.html)) | do the same steps by hand, one command at a time; also the Argo CD side, OpenShift gotchas and troubleshooting |
 | [`docs/REFERENCE-ARCHITECTURE.md`](docs/REFERENCE-ARCHITECTURE.md) | see how the two clusters relate, where Argo CD runs and how it deploys into the other cluster |
 | [`argocd-manager-rbac.yaml`](argocd-manager-rbac.yaml) | read or apply the objects the script creates (example team `team1`) |
