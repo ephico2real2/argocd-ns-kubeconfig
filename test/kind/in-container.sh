@@ -78,6 +78,32 @@ if run "step 7: cluster Secret (INSECURE=true)" bash "$S/step7.sh"; then
 fi
 unset INSECURE
 
+# --- a Role granting bitnami.com rights, like an app's sealed-secrets-modifier ------
+# Kubernetes lets a token create a Role only with rights the token already holds. After
+# the runbook's steps 1-3 (admin only) that Role must be refused; after the script's step
+# 3b (every verb on bitnami.com) it must be accepted. Asked as the ServiceAccount, with a
+# server-side dry run, so the API runs the real escalation check and creates nothing.
+cat > /out/work/sealed-role.yaml <<'EOF'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sealed-secrets-modifier
+  namespace: app-team-a
+rules:
+- apiGroups: ["bitnami.com"]
+  resources: ["*"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+EOF
+role_dry_run() {
+  kubectl apply --dry-run=server -f /out/work/sealed-role.yaml \
+    --as="system:serviceaccount:${SA_NS}:${SA_NAME}" 2>&1
+}
+echo; echo "--- Role granting bitnami.com rights, before step 3b"
+out="$(role_dry_run)"; echo "$out"
+if echo "$out" | grep -q 'not currently held'; then
+  pass "with admin only, the token cannot create a Role granting bitnami.com rights (escalation check)"
+else fail "with admin only, the Role granting bitnami.com rights should be refused"; fi
+
 # --- make-argocd-kubeconfig.sh: the same team1 account, one run per CA mode ------
 # The script re-applies steps 1-3 (no change: same ServiceAccount, same token) and
 # writes the cluster Secret that run.sh then applies to argocd-hub-cluster. Argo CD
@@ -106,6 +132,15 @@ script_mode cafile --ca-file /out/work/kind-ca.crt && \
   if grep -q '"insecure": false' /out/work/secret-script-cafile.yaml && grep -q '"caData"' /out/work/secret-script-cafile.yaml; then
     pass "script Secret with --ca-file has insecure=false + caData"
   else fail "script Secret with --ca-file has insecure=false + caData"; fi
+
+if grep -q 'ok    create sealedsecrets in app-team-a' /out/script-cafile/run.log; then
+  pass "script step 6 checked SealedSecrets (CRD installed): create and delete allowed"
+else fail "script step 6 checked SealedSecrets"; fi
+echo; echo "--- Role granting bitnami.com rights, after step 3b"
+out="$(role_dry_run)"; echo "$out"
+if echo "$out" | grep -q 'created (server dry run)\|configured (server dry run)\|unchanged (server dry run)'; then
+  pass "after step 3b, the token can create a Role granting bitnami.com rights"
+else fail "after step 3b, the Role granting bitnami.com rights should be accepted"; fi
 
 script_mode insecure --insecure && \
   if grep -q '"insecure": true' /out/work/secret-script-insecure.yaml && ! grep -q '"caData"' /out/work/secret-script-insecure.yaml; then

@@ -7,12 +7,14 @@
 #
 # Usage: run.sh [all|up|argocd|onboard|deploy|tls|diag|down]
 #   all      every stage in order, then delete the clusters (KEEP=1 keeps them)
-#   up       create both clusters from clusters/kind/*.yaml and the target namespaces
+#   up       create both clusters from clusters/kind/*.yaml and the target namespaces;
+#            install the sealed-secrets controller in deploy-hub-cluster
 #   argocd   install Argo CD in argocd-hub-cluster (respectRBAC=normal, repo credential)
 #   onboard  against deploy-hub-cluster: manual-runbook.md steps 1-7 as written, then
 #            make-argocd-kubeconfig.sh in each CA mode (--ca-file, --insecure, default)
 #   deploy   apply the script's cluster Secret (with caData) to argocd-hub-cluster,
-#            deploy hello-world, check namespace scoping
+#            deploy hello-world, check namespace scoping; Argo CD applies a Role that
+#            grants bitnami.com rights and a SealedSecret, the controller unseals it
 #   tls      wrong caData is rejected; every cluster Secret works: the script's with
 #            caData, without caData (--insecure) and with the CA from the URL, and the
 #            runbook's three
@@ -22,6 +24,7 @@
 # Needs: docker (Docker Desktop, colima or a Linux daemon), kind, kubectl, python3,
 #        openssl, git, and internet access for images and the Argo CD manifest.
 # Env:   ARGOCD_VERSION (default stable)
+#        SEALED_SECRETS_VERSION (default v0.39.1): controller.yaml and kubeseal release
 #        APP_REPO / APP_REVISION: where Argo CD pulls apps/hello-world from
 #          (default: this repo's origin at the current commit; GITHUB_REPOSITORY / GITHUB_SHA in CI)
 #        GIT_TOKEN: read token for a private APP_REPO (CI: github.token; locally: $(gh auth token))
@@ -42,6 +45,9 @@ PROJECT="${TEAM}-${CLUSTER_NAME}"
 APP=hello-world
 APP_PATH=apps/hello-world/base
 ARGOCD_VERSION="${ARGOCD_VERSION:-stable}"
+SEALED_SECRETS_VERSION="${SEALED_SECRETS_VERSION:-v0.39.1}"
+SEALED_RELEASES="https://github.com/bitnami/sealed-secrets/releases/download/${SEALED_SECRETS_VERSION}"
+KUBESEAL="${KUBESEAL:-}"
 HARNESS_IMAGE="${HARNESS_IMAGE:-alpine:3.20}"
 CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.10.1}"
 KEEP="${KEEP:-0}"
@@ -119,6 +125,25 @@ stage_up() {
     tgt create namespace "$ns" --dry-run=client -o yaml | tgt apply -f - >/dev/null
   done
   pass "kind clusters $HUB and $TARGET up; $TARGET has app-team-a, app-team-b, other-ns"
+
+  log "up: sealed-secrets ${SEALED_SECRETS_VERSION} controller in $TARGET"
+  tgt apply -f "${SEALED_RELEASES}/controller.yaml" >/dev/null
+  if tgt -n kube-system rollout status deploy/sealed-secrets-controller --timeout=300s; then
+    pass "sealed-secrets ${SEALED_SECRETS_VERSION} controller running in $TARGET (kube-system)"
+  else fail "sealed-secrets controller in $TARGET"; return 1; fi
+}
+
+ensure_kubeseal() {   # kubeseal on PATH, or the release binary in $OUT/bin
+  if [ -z "$KUBESEAL" ] && command -v kubeseal >/dev/null 2>&1; then KUBESEAL=kubeseal; fi
+  [ -n "$KUBESEAL" ] && return 0
+  KUBESEAL="$OUT/bin/kubeseal"
+  [ -x "$KUBESEAL" ] && return 0
+  local os arch
+  os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  case "$(uname -m)" in x86_64|amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) arch="$(uname -m)" ;; esac
+  mkdir -p "$OUT/bin"
+  curl -fsSL "${SEALED_RELEASES}/kubeseal-${SEALED_SECRETS_VERSION#v}-${os}-${arch}.tar.gz" | tar -xz -C "$OUT/bin" kubeseal
+  chmod +x "$KUBESEAL"
 }
 
 stage_argocd() {
@@ -259,6 +284,66 @@ EOF
   else fail "forbidden-probe reached other-ns (status $fs, objects: $left)"; fi
   hub -n argocd get application forbidden-probe \
     -o jsonpath='{range .status.conditions[*]}  condition {.type}: {.message}{"\n"}{end}' 2>/dev/null || true
+
+  sealed_check
+}
+
+# Argo CD, with the script's token, applies apps/sealed-secrets-probe into app-team-a: a
+# Role granting every bitnami.com type (passes the RBAC escalation check only because the
+# token holds "*" on bitnami.com) and a SealedSecret sealed here, at run time, with this
+# cluster's controller key. The controller must unseal it to the same value.
+sealed_check() {
+  log "deploy: SealedSecret and a Role granting bitnami.com rights, applied by Argo CD into app-team-a"
+  ensure_kubeseal
+  echo "kubeseal: $("$KUBESEAL" --version 2>&1 | head -1)"
+  local api_url plain enc got
+  api_url="$(target_api_url)"
+  plain="probe-$(openssl rand -hex 8)"
+  "$KUBESEAL" --context "$TGT_CTX" --controller-namespace kube-system \
+    --controller-name sealed-secrets-controller --fetch-cert > "$OUT/work/sealed-cert.pem"
+  enc="$(printf '%s' "$plain" | "$KUBESEAL" --raw --from-file=/dev/stdin \
+    --namespace app-team-a --name probe-secret --cert "$OUT/work/sealed-cert.pem")"
+  [ -n "$enc" ] || { fail "kubeseal sealed a value for app-team-a/probe-secret"; return 1; }
+  cat <<EOF | hub apply -f - >/dev/null
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sealed-secrets-probe
+  namespace: argocd
+spec:
+  project: ${PROJECT}
+  source:
+    repoURL: ${APP_REPO}
+    path: apps/sealed-secrets-probe
+    targetRevision: ${APP_REVISION}
+    helm:
+      valuesObject:
+        encryptedPassword: "${enc}"
+  destination:
+    server: ${api_url}
+    namespace: app-team-a
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+EOF
+  if wait_app sealed-secrets-probe sync Synced 300; then
+    pass "sealed-secrets-probe synced: Argo CD applied the SealedSecret and Role sealed-secrets-modifier (bitnami.com \"*\")"
+  else
+    fail "sealed-secrets-probe synced"
+    hub -n argocd get application sealed-secrets-probe \
+      -o jsonpath='{.status.operationState.message}{"\n"}{range .status.conditions[*]}  {.type}: {.message}{"\n"}{end}' 2>/dev/null || true
+    return 1
+  fi
+  if tgt -n app-team-a get role sealed-secrets-modifier >/dev/null 2>&1; then
+    pass "Role sealed-secrets-modifier exists in app-team-a"
+  else fail "Role sealed-secrets-modifier exists in app-team-a"; fi
+  if wait_exists 120 -n app-team-a get secret probe-secret; then
+    got="$(tgt -n app-team-a get secret probe-secret -o jsonpath='{.data.password}' | base64 -d)"
+    if [ "$got" = "$plain" ]; then pass "the controller unsealed probe-secret in app-team-a, with the value sealed by the test"
+    else fail "probe-secret value does not match what was sealed"; fi
+  else
+    fail "the controller unsealed probe-secret in app-team-a"
+    tgt -n app-team-a get sealedsecret probe-secret -o yaml 2>/dev/null | sed -n '/^status:/,$p' || true
+  fi
 }
 
 # For each credential variant: swap the cluster Secret, delete the Service on

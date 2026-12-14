@@ -1,0 +1,2 @@
+# Set by test/kind/run.sh: kubeseal --raw output for namespace app-team-a, name probe-secret.
+encryptedPassword: ""

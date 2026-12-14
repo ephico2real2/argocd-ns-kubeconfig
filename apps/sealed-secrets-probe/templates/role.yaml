@@ -1,0 +1,12 @@
+# The shape app teams ship: every bitnami.com type. Kubernetes lets Argo CD's token create
+# this Role only if the token itself holds these rights on "*" (RBAC escalation check),
+# which is what make-argocd-kubeconfig.sh's sealed-secrets ClusterRole provides.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sealed-secrets-modifier
+  namespace: {{ .Release.Namespace }}
+rules:
+- apiGroups: ["bitnami.com"]
+  resources: ["*"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

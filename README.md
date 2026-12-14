@@ -246,10 +246,10 @@ Two kind clusters, from `clusters/kind/`:
 
 | Stage | What it checks |
 |---|---|
-| `up` | both clusters and the target namespaces |
+| `up` | both clusters and the target namespaces; the sealed-secrets controller (`SEALED_SECRETS_VERSION`, default `v0.39.1`) in `deploy-hub-cluster` |
 | `argocd` | Argo CD with `resource.respectRBAC: normal`, plus a repository credential when `GIT_TOKEN` is set |
-| `onboard` | against `deploy-hub-cluster`: `manual-runbook.md` steps 1-7 as written (CA file, CA from the API URL, `INSECURE=true`), then `make-argocd-kubeconfig.sh` as `team1` in each CA mode (`--ca-file`, `--insecure`, default) |
-| `deploy` | the script's cluster Secret, with `caData`, applied to `argocd-hub-cluster`; hello-world synced into `app-team-a`, Healthy, and answering on its Service; an app aimed at `other-ns` never syncs and creates nothing |
+| `onboard` | against `deploy-hub-cluster`: `manual-runbook.md` steps 1-7 as written (CA file, CA from the API URL, `INSECURE=true`), then `make-argocd-kubeconfig.sh` as `team1` in each CA mode (`--ca-file`, `--insecure`, default). A Role granting every `bitnami.com` type is refused with `admin` only and accepted after the script's step 3b (server-side dry run as the ServiceAccount) |
+| `deploy` | the script's cluster Secret, with `caData`, applied to `argocd-hub-cluster`; hello-world synced into `app-team-a`, Healthy, and answering on its Service; an app aimed at `other-ns` never syncs and creates nothing; Argo CD applies `apps/sealed-secrets-probe` (that Role, and a SealedSecret sealed at run time with `kubeseal`) and the controller unseals it to the sealed value |
 | `tls` | a wrong `caData` is rejected; then each cluster Secret in turn lets Argo CD heal a deleted Service: the script's without `caData` and with the CA from the URL, the runbook's three, and the script's with `caData` again |
 
 Argo CD pulls hello-world from this repo at the current commit, so push app

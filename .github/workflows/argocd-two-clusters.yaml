@@ -38,7 +38,7 @@ jobs:
         with:
           install_only: true
 
-      - name: Two clusters — argocd-hub-cluster and deploy-hub-cluster
+      - name: Two clusters — argocd-hub-cluster and deploy-hub-cluster (with sealed-secrets)
         run: test/kind/run.sh up
 
       - name: Argo CD in argocd-hub-cluster
@@ -47,7 +47,7 @@ jobs:
       - name: Runbook steps 1-7 against deploy-hub-cluster (from manual-runbook.md)
         run: test/kind/run.sh onboard
 
-      - name: Register deploy-hub-cluster, deploy hello-world, check namespace scoping
+      - name: Register deploy-hub-cluster, deploy hello-world and a SealedSecret, check namespace scoping
         run: test/kind/run.sh deploy
 
       - name: TLS — wrong CA rejected; CA file, CA from URL, insecure all work

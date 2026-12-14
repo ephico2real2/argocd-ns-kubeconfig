@@ -1,0 +1,8 @@
+apiVersion: v2
+name: sealed-secrets-probe
+description: >-
+  Test-only chart for the kind CI: a Role that grants bitnami.com rights (as an app's
+  sealed-secrets-modifier would) and a SealedSecret whose encrypted value the test
+  seals at run time for the throwaway cluster and passes in as a Helm value.
+type: application
+version: 0.1.0
