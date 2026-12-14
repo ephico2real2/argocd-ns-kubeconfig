@@ -24,6 +24,7 @@ Run as a cluster admin, it goes through seven steps and prints each one:
 | 1 | ServiceAccount `<team>-argocd-manager` in `kube-system` | yes |
 | 2 | token Secret `<team>-argocd-manager-token`, type `kubernetes.io/service-account-token`: the token never expires and is revoked by deleting the Secret | yes |
 | 3 | RoleBinding `<team>-argocd-manager-admin` to ClusterRole `admin` in each namespace you list | yes |
+| 3b | ClusterRole `<team>-argocd-manager-read-all` (get, list, watch on every type) bound in each namespace, plus a RoleBinding for each `--extra-roles` ClusterRole (default `monitoring-edit`) | yes |
 | 4 | the CA for the API's certificate: pulled from the API URL, read from a file, or skipped | no |
 | 5 | the kubeconfig: token plus CA (or `insecure-skip-tls-verify`) | no |
 | 6 | checks the kubeconfig: TLS, identity, allowed and denied actions | no |
@@ -31,6 +32,13 @@ Run as a cluster admin, it goes through seven steps and prints each one:
 
 Steps 1-3 use `oc apply`, so running the script again is safe: it changes nothing that is already right, and the
 token stays the same.
+
+Why step 3b: Argo CD lists every resource type in each namespace it manages, and stops the whole cluster at the first
+it cannot list ("failed to load initial state of resource ... is forbidden ... cannot list"). On OpenShift, `admin`
+does not cover operator types such as `monitoring.coreos.com` or `metal3.io`. The read-all ClusterRole lets the token
+read every type, but only in the namespaces where it is bound; it adds no writes and nothing cluster-scoped.
+`monitoring-edit` lets apps ship ServiceMonitors, PodMonitors and PrometheusRules. Do not widen the read-all verbs to
+`*`: on OpenShift that includes `use` on every SCC, so the token could run privileged pods.
 
 ### Before you run it
 
@@ -128,8 +136,12 @@ Step 6 prints one line per check. Every line must say `ok`:
 >> Authenticated as: system:serviceaccount:kube-system:team1-argocd-manager
    ok    create deployments.apps in app-team-a         -> yes
    ok    delete secrets in app-team-a                  -> yes
+   ok    list podtemplates in app-team-a               -> yes
+   ok    create podmonitors in app-team-a              -> yes
    ok    create deployments.apps in app-team-b         -> yes
    ok    delete secrets in app-team-b                  -> yes
+   ok    list podtemplates in app-team-b               -> yes
+   ok    create podmonitors in app-team-b              -> yes
    ok    list pods in all namespaces                   -> no
    ok    create clusterroles (cluster-scope)           -> no
    ok    create namespaces                             -> no
@@ -167,11 +179,13 @@ their own, both in `manual-runbook.md` under **Argo CD side**:
 | `-o`, `--out FILE` | `kubeconfig-<cluster>-<team>-argocd-manager` | the kubeconfig path |
 | `--sa-namespace NS` | `kube-system` | where the ServiceAccount lives |
 | `--role CLUSTERROLE` | `admin` | the ClusterRole bound in each namespace |
+| `--extra-roles LIST` | `monitoring-edit` | more ClusterRoles bound in each namespace, comma-separated, as `<team>-argocd-manager-<role>`; `""` for none. The script stops if one does not exist |
+| `--no-read-all` | | skip step 3b's read-all ClusterRole and its RoleBindings |
 | `--render` | | print the manifests for steps 1-3 and change nothing |
 | `--skip-apply` | | steps 1-3 are already applied; run steps 4-7 only |
 
 Each option can also come from the environment: `TEAM`, `NAMESPACES`, `API_SERVER`, `CLUSTER_NAME`, `CA_FILE`,
-`OUT`, `DESTINATION` (or `ARGOCD_NS`), `SA_NAMESPACE`, `ROLE`, and `KUBECTL`.
+`OUT`, `DESTINATION` (or `ARGOCD_NS`), `SA_NAMESPACE`, `ROLE`, `EXTRA_ROLES`, `READ_ALL` (`yes` or `no`), and `KUBECTL`.
 
 ### When someone else applies the objects
 
@@ -190,7 +204,7 @@ Where a change goes through review or GitOps, split the run in two:
 | Task | With the script |
 |---|---|
 | Add a namespace | create it, then run the script again with the full list (`-n app-team-a,app-team-b,app-team-c`). The token does not change; send the new cluster Secret, and have the Argo CD team add the namespace to the AppProject |
-| Remove a namespace | the Argo CD team removes it from the cluster Secret and the AppProject first; then `oc -n <ns> delete rolebinding <team>-argocd-manager-admin`, and leave it out of `-n` from then on |
+| Remove a namespace | the Argo CD team removes it from the cluster Secret and the AppProject first; then `oc -n <ns> delete rolebinding -l argocd-external/team=<team>` (the `-admin`, `-read-all` and extra-role bindings), and leave it out of `-n` from then on |
 | Rotate the token | `oc -n kube-system delete secret <team>-argocd-manager-token`, then run the script again: step 2 recreates the Secret with a new token. The old token stops working at once, so send the new cluster Secret straight away |
 | Update the CA | run with `--skip-apply` and the new `--ca-file`, and send the new cluster Secret |
 | After an OpenShift upgrade | run with `--skip-apply`: step 6 shows the token still works |

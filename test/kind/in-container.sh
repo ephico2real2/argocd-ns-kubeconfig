@@ -81,7 +81,8 @@ unset INSECURE
 # --- make-argocd-kubeconfig.sh: the same team1 account, one run per CA mode ------
 # The script re-applies steps 1-3 (no change: same ServiceAccount, same token) and
 # writes the cluster Secret that run.sh then applies to argocd-hub-cluster. Argo CD
-# keys a cluster by its API URL, so the script's Secrets and the manual ones are
+# keys a cluster by its API URL; kind has no monitoring-edit, hence --extra-roles "".
+# Argo CD so the script's Secrets and the manual ones are
 # applied one at a time, never side by side.
 script_mode() {   # name, script CA arguments...
   local mode="$1"; shift
@@ -89,7 +90,7 @@ script_mode() {   # name, script CA arguments...
   mkdir -p "$dir" && cd "$dir" || return 1
   echo; echo "--- make-argocd-kubeconfig.sh -t ${TEAM} ($mode)"
   out="$(bash /out/work/make-argocd-kubeconfig.sh -t "$TEAM" -n app-team-a,app-team-b \
-          -d "$ARGOCD_NS" -s "$API_URL" -c "$CLUSTER_NAME" "$@" 2>&1)"; rc=$?
+          -d "$ARGOCD_NS" -s "$API_URL" -c "$CLUSTER_NAME" --extra-roles "" "$@" 2>&1)"; rc=$?
   echo "$out" | tee "$dir/run.log"
   secret="argocd-cluster-${CLUSTER_NAME}-${TEAM}.yaml"
   if [ $rc -eq 0 ] && ! echo "$out" | grep -q '^   WARN ' && [ -s "$secret" ] \

@@ -10,6 +10,11 @@
 #                      (type kubernetes.io/service-account-token, manually created => no expiry)
 #   3. RoleBinding     <team>-argocd-manager-admin      in each target namespace
 #                      (ClusterRole "admin" via RoleBinding: no cluster-admin, no ClusterRoleBinding)
+#   3b. ClusterRole    <team>-argocd-manager-read-all   get/list/watch on every type, bound by
+#                      RoleBinding <team>-argocd-manager-read-all in each target namespace, so
+#                      Argo CD can list operator types (monitoring, metal3, ...) that "admin" lacks;
+#       RoleBinding    <team>-argocd-manager-<role>     for each --extra-roles ClusterRole
+#                      (default: monitoring-edit)
 #   4. CA bundle       --ca-from-server (default) | --ca-file FILE | --insecure
 #   5. kubeconfig      token + CA (or insecure-skip-tls-verify)
 #   6. Verify          TLS, identity, allowed and denied actions
@@ -32,6 +37,8 @@ TEAM="${TEAM:-}"
 SA_NAMESPACE="${SA_NAMESPACE:-kube-system}"
 NAMESPACES="${NAMESPACES:-}"
 ROLE="${ROLE:-admin}"
+READ_ALL="${READ_ALL:-yes}"                     # yes | no: step 3b read-all role
+EXTRA_ROLES="${EXTRA_ROLES-monitoring-edit}"    # comma-separated ClusterRoles; "" for none
 API_SERVER="${API_SERVER:-}"
 CLUSTER_NAME="${CLUSTER_NAME:-}"
 CA_MODE="${CA_MODE:-}"            # server | file | insecure (default: file if CA_FILE set, else server)
@@ -66,6 +73,9 @@ Options:
   -o, --out FILE           Output kubeconfig (default: kubeconfig-<cluster>-<team>-argocd-manager)
       --sa-namespace NS    Where the ServiceAccount lives (default: kube-system)
       --role CLUSTERROLE   ClusterRole bound in each namespace (default: admin)
+      --extra-roles LIST   More ClusterRoles bound in each namespace, comma-separated
+                           (default: monitoring-edit; "" for none)
+      --no-read-all        Skip the read-all ClusterRole and its RoleBindings
       --render             Print the manifests only; change nothing
       --skip-apply         Manifests already applied; build + verify the kubeconfig only
   -h, --help
@@ -89,6 +99,8 @@ while [[ $# -gt 0 ]]; do
     -d|--destination|--argocd-namespace) DESTINATION="$2"; shift 2 ;;
     --sa-namespace)    SA_NAMESPACE="$2"; shift 2 ;;
     --role)            ROLE="$2"; shift 2 ;;
+    --extra-roles)     EXTRA_ROLES="$2"; shift 2 ;;
+    --no-read-all)     READ_ALL="no"; shift ;;
     --render)          MODE="render"; shift ;;
     --skip-apply)      MODE="skip-apply"; shift ;;
     -h|--help)         usage; exit 0 ;;
@@ -113,6 +125,8 @@ SA_NAME="${TEAM}-argocd-manager"
 TOKEN_SECRET="${SA_NAME}-token"
 BINDING_NAME="${SA_NAME}-${ROLE}"
 IFS=',' read -r -a NS_LIST <<< "${NAMESPACES// /}"
+IFS=',' read -r -a EXTRA_LIST <<< "${EXTRA_ROLES// /}"
+READ_ALL_ROLE="${SA_NAME}-read-all"
 
 # ---------------------------------------------------------------------------
 # Manifests (steps 1-3)
@@ -179,8 +193,69 @@ EOF
   done
 }
 
+# Step 3b: read-all ClusterRole + extra RoleBindings
+manifest_read_all_role() {
+  cat <<EOF
+# Step 3b: read every type. Bound only by RoleBindings below, so it reads
+# inside those namespaces only; writes still come from '${ROLE}'.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ${READ_ALL_ROLE}
+  labels:
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: ${TEAM}
+rules:
+- apiGroups: ["*"]
+  resources: ["*"]
+  verbs: ["get", "list", "watch"]
+EOF
+}
+
+manifest_role_bindings() {  # clusterrole [binding-name] -> RoleBinding in every namespace
+  local role="$1" name="${2:-${SA_NAME}-$1}" ns first=1
+  for ns in "${NS_LIST[@]}"; do
+    [[ -n "$ns" ]] || continue
+    [[ $first -eq 1 ]] || echo "---"
+    first=0
+    cat <<EOF
+# Step 3b: '${role}' in namespace ${ns} only
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ${name}
+  namespace: ${ns}
+  labels:
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: ${TEAM}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ${role}
+subjects:
+- kind: ServiceAccount
+  name: ${SA_NAME}
+  namespace: ${SA_NAMESPACE}
+EOF
+  done
+}
+
+manifest_extra() {
+  local role first=1
+  if [[ "$READ_ALL" == "yes" ]]; then
+    manifest_read_all_role; echo "---"; manifest_role_bindings "$READ_ALL_ROLE" "$READ_ALL_ROLE"; first=0
+  fi
+  for role in "${EXTRA_LIST[@]}"; do
+    [[ -n "$role" ]] || continue
+    [[ $first -eq 1 ]] || echo "---"
+    first=0
+    manifest_role_bindings "$role"
+  done
+}
+
 if [[ "$MODE" == "render" ]]; then
   manifest_sa; echo "---"; manifest_token; echo "---"; manifest_bindings
+  extra="$(manifest_extra)"; [[ -z "$extra" ]] || { echo "---"; echo "$extra"; }
   exit 0
 fi
 
@@ -236,6 +311,17 @@ if [[ "$MODE" == "apply" ]]; then
 
   step "3: RoleBindings '${BINDING_NAME}' -> ClusterRole '${ROLE}'"
   manifest_bindings | "$KUBECTL" apply -f - >&2
+
+  extra="$(manifest_extra)"
+  if [[ -n "$extra" ]]; then
+    step "3b: read-all '${READ_ALL}', extra roles '${EXTRA_ROLES:-none}'"
+    for role in "${EXTRA_LIST[@]}"; do
+      if [[ -n "$role" ]] && ! "$KUBECTL" get clusterrole "$role" >/dev/null 2>&1; then
+        die "ClusterRole '$role' not found (check --extra-roles)"
+      fi
+    done
+    printf '%s\n' "$extra" | "$KUBECTL" apply -f - >&2
+  fi
 else
   "$KUBECTL" -n "$SA_NAMESPACE" get serviceaccount "$SA_NAME" >/dev/null 2>&1 \
     || die "ServiceAccount ${SA_NAMESPACE}/${SA_NAME} not found; apply steps 1-3 first"
@@ -394,6 +480,14 @@ check() {  # expect, description, can-i args...
 for ns in "${NS_LIST[@]}"; do
   check yes "create deployments.apps in $ns" create deployments.apps -n "$ns"
   check yes "delete secrets in $ns"           delete secrets -n "$ns"
+  if [[ "$READ_ALL" == "yes" ]]; then
+    check yes "list podtemplates in $ns"       list podtemplates -n "$ns"
+  fi
+  for role in "${EXTRA_LIST[@]}"; do
+    if [[ "$role" == "monitoring-edit" ]]; then
+      check yes "create podmonitors in $ns" create podmonitors.monitoring.coreos.com -n "$ns"
+    fi
+  done
 done
 check no "list pods in all namespaces"         list pods --all-namespaces
 check no "create clusterroles (cluster-scope)" create clusterroles.rbac.authorization.k8s.io
