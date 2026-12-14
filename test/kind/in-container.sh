@@ -81,9 +81,9 @@ unset INSECURE
 # --- make-argocd-kubeconfig.sh: the same team1 account, one run per CA mode ------
 # The script re-applies steps 1-3 (no change: same ServiceAccount, same token) and
 # writes the cluster Secret that run.sh then applies to argocd-hub-cluster. Argo CD
-# keys a cluster by its API URL; kind has no monitoring-edit, hence --extra-roles "".
-# Argo CD so the script's Secrets and the manual ones are
-# applied one at a time, never side by side.
+# keys a cluster by its API URL, so the script's Secrets and the manual ones are
+# applied one at a time, never side by side. kind has no monitoring-edit ClusterRole,
+# hence --extra-roles "".
 script_mode() {   # name, script CA arguments...
   local mode="$1"; shift
   local dir="/out/script-${mode}" out rc secret
