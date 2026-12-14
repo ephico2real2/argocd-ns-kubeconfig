@@ -509,13 +509,24 @@ check() {  # expect, description, can-i args...
   fi
 }
 
+# can-i resolves a type through discovery, so it answers "no" for a type that is not
+# installed; check SealedSecrets only where the CRD exists (asked as the admin running this).
+HAVE_SEALED_CRD="no"
+if [[ "$SEALED_SECRETS" == "yes" ]]; then
+  if "$KUBECTL" get crd sealedsecrets.bitnami.com >/dev/null 2>&1; then
+    HAVE_SEALED_CRD="yes"
+  else
+    printf '   skip  %-45s -> %s\n' "sealedsecrets checks" "CRD sealedsecrets.bitnami.com not installed" >&2
+  fi
+fi
+
 for ns in "${NS_LIST[@]}"; do
   check yes "create deployments.apps in $ns" create deployments.apps -n "$ns"
   check yes "delete secrets in $ns"           delete secrets -n "$ns"
   if [[ "$READ_ALL" == "yes" ]]; then
     check yes "list podtemplates in $ns"       list podtemplates -n "$ns"
   fi
-  if [[ "$SEALED_SECRETS" == "yes" ]]; then
+  if [[ "$SEALED_SECRETS" == "yes" && "$HAVE_SEALED_CRD" == "yes" ]]; then
     check yes "create sealedsecrets in $ns"    create sealedsecrets.bitnami.com -n "$ns"
     check yes "delete sealedsecrets in $ns"    delete sealedsecrets.bitnami.com -n "$ns"
   fi
