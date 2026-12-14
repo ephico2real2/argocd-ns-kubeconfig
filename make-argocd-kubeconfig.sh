@@ -15,6 +15,10 @@
 #                      Argo CD can list operator types (monitoring, metal3, ...) that "admin" lacks;
 #       RoleBinding    <team>-argocd-manager-<role>     for each --extra-roles ClusterRole
 #                      (default: monitoring-edit)
+#       ClusterRole    <team>-argocd-manager-sealed-secrets  every verb on every bitnami.com
+#                      type (SealedSecrets), bound by RoleBinding of the same name in each
+#                      target namespace, so Argo CD can apply SealedSecrets and Roles that
+#                      grant bitnami.com rights (RBAC only lets it grant what it holds)
 #   4. CA bundle       --ca-from-server (default) | --ca-file FILE | --insecure
 #   5. kubeconfig      token + CA (or insecure-skip-tls-verify)
 #   6. Verify          TLS, identity, allowed and denied actions
@@ -39,6 +43,7 @@ NAMESPACES="${NAMESPACES:-}"
 ROLE="${ROLE:-admin}"
 READ_ALL="${READ_ALL:-yes}"                     # yes | no: step 3b read-all role
 EXTRA_ROLES="${EXTRA_ROLES-monitoring-edit}"    # comma-separated ClusterRoles; "" for none
+SEALED_SECRETS="${SEALED_SECRETS:-yes}"         # yes | no: step 3b full rights on bitnami.com
 API_SERVER="${API_SERVER:-}"
 CLUSTER_NAME="${CLUSTER_NAME:-}"
 CA_MODE="${CA_MODE:-}"            # server | file | insecure (default: file if CA_FILE set, else server)
@@ -76,6 +81,8 @@ Options:
       --extra-roles LIST   More ClusterRoles bound in each namespace, comma-separated
                            (default: monitoring-edit; "" for none)
       --no-read-all        Skip the read-all ClusterRole and its RoleBindings
+      --no-sealed-secrets  Skip the sealed-secrets ClusterRole (all verbs on
+                           bitnami.com) and its RoleBindings
       --render             Print the manifests only; change nothing
       --skip-apply         Manifests already applied; build + verify the kubeconfig only
   -h, --help
@@ -101,6 +108,7 @@ while [[ $# -gt 0 ]]; do
     --role)            ROLE="$2"; shift 2 ;;
     --extra-roles)     EXTRA_ROLES="$2"; shift 2 ;;
     --no-read-all)     READ_ALL="no"; shift ;;
+    --no-sealed-secrets) SEALED_SECRETS="no"; shift ;;
     --render)          MODE="render"; shift ;;
     --skip-apply)      MODE="skip-apply"; shift ;;
     -h|--help)         usage; exit 0 ;;
@@ -127,6 +135,7 @@ BINDING_NAME="${SA_NAME}-${ROLE}"
 IFS=',' read -r -a NS_LIST <<< "${NAMESPACES// /}"
 IFS=',' read -r -a EXTRA_LIST <<< "${EXTRA_ROLES// /}"
 READ_ALL_ROLE="${SA_NAME}-read-all"
+SEALED_ROLE="${SA_NAME}-sealed-secrets"
 
 # ---------------------------------------------------------------------------
 # Manifests (steps 1-3)
@@ -240,10 +249,33 @@ EOF
   done
 }
 
+manifest_sealed_role() {
+  cat <<EOF
+# Step 3b: every verb on every bitnami.com type (SealedSecrets). Bound only by
+# RoleBindings below, so it applies inside those namespaces only. "*" lets Argo CD
+# also apply app Roles that grant bitnami.com rights, wildcards included.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ${SEALED_ROLE}
+  labels:
+    app.kubernetes.io/part-of: argocd-external
+    argocd-external/team: ${TEAM}
+rules:
+- apiGroups: ["bitnami.com"]
+  resources: ["*"]
+  verbs: ["*"]
+EOF
+}
+
 manifest_extra() {
   local role first=1
   if [[ "$READ_ALL" == "yes" ]]; then
     manifest_read_all_role; echo "---"; manifest_role_bindings "$READ_ALL_ROLE" "$READ_ALL_ROLE"; first=0
+  fi
+  if [[ "$SEALED_SECRETS" == "yes" ]]; then
+    [[ $first -eq 1 ]] || echo "---"
+    manifest_sealed_role; echo "---"; manifest_role_bindings "$SEALED_ROLE" "$SEALED_ROLE"; first=0
   fi
   for role in "${EXTRA_LIST[@]}"; do
     [[ -n "$role" ]] || continue
@@ -314,7 +346,7 @@ if [[ "$MODE" == "apply" ]]; then
 
   extra="$(manifest_extra)"
   if [[ -n "$extra" ]]; then
-    step "3b: read-all '${READ_ALL}', extra roles '${EXTRA_ROLES:-none}'"
+    step "3b: read-all '${READ_ALL}', sealed-secrets '${SEALED_SECRETS}', extra roles '${EXTRA_ROLES:-none}'"
     for role in "${EXTRA_LIST[@]}"; do
       if [[ -n "$role" ]] && ! "$KUBECTL" get clusterrole "$role" >/dev/null 2>&1; then
         die "ClusterRole '$role' not found (check --extra-roles)"
@@ -482,6 +514,10 @@ for ns in "${NS_LIST[@]}"; do
   check yes "delete secrets in $ns"           delete secrets -n "$ns"
   if [[ "$READ_ALL" == "yes" ]]; then
     check yes "list podtemplates in $ns"       list podtemplates -n "$ns"
+  fi
+  if [[ "$SEALED_SECRETS" == "yes" ]]; then
+    check yes "create sealedsecrets in $ns"    create sealedsecrets.bitnami.com -n "$ns"
+    check yes "delete sealedsecrets in $ns"    delete sealedsecrets.bitnami.com -n "$ns"
   fi
   for role in "${EXTRA_LIST[@]}"; do
     if [[ "$role" == "monitoring-edit" ]]; then
