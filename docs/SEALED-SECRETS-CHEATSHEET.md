@@ -5,8 +5,8 @@ the Argo CD token every verb on `bitnami.com` in the target namespaces. The exam
 for your cluster first:
 
 ```sh
-SS_NS=kube-system                      # namespace the controller runs in
-SS_NAME=sealed-secrets-controller      # controller Deployment / Service name
+SS_NS=sealed-secrets                   # namespace the controller runs in (controller.yaml installs use kube-system)
+SS_NAME=sealed-secrets-controller      # controller Service name; Helm installs often name it sealed-secrets
 NS=app-team-a                          # namespace the app (and its secret) lives in
 ```
 
@@ -19,7 +19,12 @@ oc get deploy -A | grep -i sealed
 oc get crd sealedsecrets.bitnami.com
 ```
 
-Set `SS_NS` and `SS_NAME` from what this shows.
+Set `SS_NS` and `SS_NAME` from what this shows. `kubeseal --fetch-cert` talks to the controller's **Service**,
+so check its name too:
+
+```sh
+oc -n "$SS_NS" get svc
+```
 
 ## 2. Get `kubeseal` onto the jump host
 
