@@ -1,3 +1,4 @@
 test/kind/out/
 kubeconfig-*
 argocd-cluster-*.yaml
+sealed-secrets-keys.yaml
